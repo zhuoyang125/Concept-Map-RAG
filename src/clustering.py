@@ -10,24 +10,31 @@ class Cluster(BaseModel):
 class StringList(BaseModel):
     items: List[Optional[str]]
 
-LOOP_N = 8
+LOOP_N = 2
 BATCH_SIZE = 8
+
 
 # prompts
 make_cluster_prompt = """
-Find one cluster of semantically similar items from the list.
-A cluster should contain items that are the same in meaning, with different tenses, plural forms, stem forms, or cases.
+Find one cluster of items from the list that are strictly the same entity, just phrased differently (e.g., different tenses, plural/singular, minor spelling variations, or common synonyms).
+Do NOT cluster items that are related but not exactly the same (e.g., do not cluster "linear ODEs" with "ODEs", or "2nd order ODEs" with "ODEs").
 Return the result as a JSON object with a single field "members" (a list of strings).
-Example:
+
+Positive Example:
 {{
   "members": ["cat", "cats", "kitty"]
 }}
+
+Negative Example:
+Do NOT cluster these together: ["ODE", "linear ODE", "2nd order ODE"]
+
 Entities: {entities}
 """
 
 validate_cluster_prompt = """
 Validate if these items belong in the same cluster.
-A cluster should contain items that are the same in meaning, with different tenses, plural forms, stem forms, or cases.
+A cluster should contain items that are the strictly the same entity, just phrased differently (e.g., different tenses, plural/singular, minor spelling variations, or common synonyms).
+Do NOT cluster items that are related but not exactly the same (e.g., do not cluster "linear ODEs" with "ODEs", or "2nd order ODEs" with "ODEs").
 Return the result as a JSON object with a single field "members" (a list of strings).
 Example:
 {{
@@ -50,6 +57,8 @@ Example:
 
 check_existing_clusters_prompt = """
 Determine if the given items can be added to any of the existing clusters.
+A cluster should contain items that are the strictly the same entity, just phrased differently (e.g., different tenses, plural/singular, minor spelling variations, or common synonyms).
+Do NOT cluster items that are related but not exactly the same (e.g., do not cluster "linear ODEs" with "ODEs", or "2nd order ODEs" with "ODEs").
 Return the result as a JSON object with a single field "assignments" (a list of strings, each being the representative of the matching cluster or "None" for no match, in order).
 Example:
 {{
@@ -109,9 +118,10 @@ def cluster_items(llm: CustomLLM, entities_list: set[str]) -> List[Cluster]:
         items_to_process = list(remaining_items)
 
         for i in range(0, len(items_to_process), BATCH_SIZE):
+            print(f"Processing batch {i // BATCH_SIZE + 1}/{len(items_to_process) // BATCH_SIZE + 1}")
             batch = items_to_process[i:min(i+BATCH_SIZE, len(items_to_process))]
 
-            # if no clusters have been formed, create a cluster per item
+            # if no clusters have been formed so far, create a cluster per item
             if not clusters:
                 for item in batch:
                     clusters[item] = Cluster(
@@ -129,19 +139,28 @@ def cluster_items(llm: CustomLLM, entities_list: set[str]) -> List[Cluster]:
                 clusters=clusters_str
             )
             response = llm.call_json(prompt)
-            assignments = [x.strip() for x in response['assignments']]
 
-            for i, assignment in zip(batch, assignments):
-                if assignment and assignment.lower() != 'none' and assignment in clusters:
-                    clusters[assignment].members.add(i)
-                
-                else:
-                    # create a new cluster for this item
+            if not response:
+                for i in batch:
                     new_cluster = Cluster(
-                        representative=i,
-                        members={i}
-                        )
+                            representative=i,
+                            members={i}
+                            )
                     clusters[i] = new_cluster
+            else:
+                assignments = [x.strip() for x in response['assignments']]
+
+                for i, assignment in zip(batch, assignments):
+                    if assignment and assignment.lower() != 'none' and assignment in clusters:
+                        clusters[assignment].members.add(i)
+                    
+                    else:
+                        # create a new cluster for this item
+                        new_cluster = Cluster(
+                            representative=i,
+                            members={i}
+                            )
+                        clusters[i] = new_cluster
     return list(clusters.values())
 
 def cluster_graph(llm: CustomLLM, graph: GraphDocument) -> GraphDocument:
@@ -151,7 +170,7 @@ def cluster_graph(llm: CustomLLM, graph: GraphDocument) -> GraphDocument:
     node_clusters = cluster_items(llm, nodes_set)
     predicate_clusters = cluster_items(llm, predicates_set)
 
-    updated_nodes = [cluster.representative for cluster in node_clusters]
+    updated_nodes = [Node(id=cluster.representative, type='Entity') for cluster in node_clusters]
     updated_relationships = []
 
     for r in graph.relationships:
@@ -172,11 +191,13 @@ def cluster_graph(llm: CustomLLM, graph: GraphDocument) -> GraphDocument:
             if r.target.id in cluster.members:
                 updated_obj = cluster.representative
 
-        updated_relationships.append(Relationship(
-            source=Node(id=updated_subj, type='Entity'),
-            target=Node(id=updated_obj, type='Entity'),
-            type=updated_pred
-            ))
+        if updated_subj != updated_obj:
+            # avoid self loops
+            updated_relationships.append(Relationship(
+                source=Node(id=updated_subj, type='Entity'),
+                target=Node(id=updated_obj, type='Entity'),
+                type=updated_pred
+                ))
     graph.nodes = updated_nodes
     graph.relationships = list(updated_relationships)
     return graph

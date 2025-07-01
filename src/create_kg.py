@@ -8,6 +8,7 @@ from langchain_core.documents import Document
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_experimental.graph_transformers import LLMGraphTransformer
 from langchain_community.graphs.graph_document import GraphDocument, Node, Relationship
+from typing import Set, Tuple
 from pypdf import PdfReader
 from llm import CustomLLM
 from get_entities import get_entities
@@ -34,8 +35,10 @@ CACHE_RELATIONS = f'cache_relations_{file_name}.pkl'
 
 graph = Neo4jGraph(refresh_schema=False)
 
-#if not os.environ.get("GOOGLE_API_KEY"):
-#    os.environ["GOOGLE_API_KEY"] = getpass.getpass('Enter API Key for Google Gemini:')
+def extract_raw_entities_and_relations(text: str, llm: CustomLLM) -> Tuple[Set[str], Set[str]]:
+    entities = get_entities(llm, text)
+    relations = get_relations(llm, text, entities.entities)
+    return entities, relations
 
 
 # document loading
@@ -51,7 +54,7 @@ for i in range(min(args.num_pages, total_num_pages)):
             page_content=text
             ))
 
-llm = CustomLLM('llama4:latest')
+llm = CustomLLM('phi4:14b-q8_0')
 
 # try to load cached entities and relations
 if os.path.exists(CACHE_ENTITIES) and os.path.exists(CACHE_RELATIONS):
@@ -67,8 +70,7 @@ else:
     for i, doc in enumerate(documents):
         print(f"Extracting entities from page {i+1}...")
         try:
-            entities = get_entities(llm, doc.page_content)
-            relations = get_relations(llm, doc.page_content, entities.entities)
+            entities, relations = extract_raw_entities_and_relations(doc.page_content, llm)
             all_entities.update(entities.entities)
             all_relations.update(relations.relations)
         except Exception as e:
@@ -95,12 +97,5 @@ for r in all_relations:
 graph_doc = GraphDocument(source=Document(page_content=text), nodes=nodes, relationships=relationships)
 
 clustered_graph_doc = cluster_graph(llm, graph_doc)
-
-#llm_transformer = LLMGraphTransformer(llm=llm)
-
-#graph_documents = llm_transformer.convert_to_graph_documents(documents)
-
-#print("Nodes:", graph_documents[0].nodes)
-#print("Relationships:", graph_documents[0].relationships)
 
 graph.add_graph_documents(graph_documents=[clustered_graph_doc])
