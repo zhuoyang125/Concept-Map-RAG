@@ -11,8 +11,8 @@ from langchain_community.graphs.graph_document import GraphDocument, Node, Relat
 from typing import Set, Tuple
 from pypdf import PdfReader
 from llm import CustomLLM
-from get_entities import get_entities
-from get_relations import get_relations
+from get_entities import get_entities, EntityList
+from get_relations import get_relations, RelationList
 from clustering import cluster_graph
 
 # remove this during prod
@@ -21,7 +21,8 @@ warnings.filterwarnings("ignore")
 # args
 parser = argparse.ArgumentParser()
 parser.add_argument('filepath', type=str, help='path to the PDF lecture file')
-parser.add_argument('num_pages', type=int, help='how many pages to process')
+parser.add_argument('start_page', type=int, help='first page to process (one-index)')
+parser.add_argument('end_page', type=int, help='last page to process (one-index)')
 args = parser.parse_args()
 
 # initialisation
@@ -35,9 +36,11 @@ CACHE_RELATIONS = f'cache_relations_{file_name}.pkl'
 
 graph = Neo4jGraph(refresh_schema=False)
 
-def extract_raw_entities_and_relations(text: str, llm: CustomLLM) -> Tuple[Set[str], Set[str]]:
+def extract_raw_entities_and_relations(text: str, llm: CustomLLM) -> Tuple[EntityList, RelationList]:
     entities = get_entities(llm, text)
     relations = get_relations(llm, text, entities.entities)
+    print('Entities: ', entities)
+    print('Relations: ', relations)
     return entities, relations
 
 
@@ -46,7 +49,13 @@ reader = PdfReader(args.filepath)
 total_num_pages = len(reader.pages)
 documents = []
 
-for i in range(min(args.num_pages, total_num_pages)):
+if args.start_page > total_num_pages:
+    raise ValueError('start page is greater than total number of pages!')
+elif args.end_page < args.start_page:
+    raise ValueError('end page is smaller than start page!')
+
+
+for i in range(args.start_page - 1, args.end_page):
     page = reader.pages[i]
     text = page.extract_text()
     if text.strip(): # add non-empty page only
@@ -54,7 +63,7 @@ for i in range(min(args.num_pages, total_num_pages)):
             page_content=text
             ))
 
-llm = CustomLLM('phi4:14b-q8_0')
+llm = CustomLLM('llama4:latest')
 
 # try to load cached entities and relations
 if os.path.exists(CACHE_ENTITIES) and os.path.exists(CACHE_RELATIONS):

@@ -1,7 +1,7 @@
 from pydantic import BaseModel
 from typing import List, Set, Optional, Dict
-from llm import CustomLLM
 from langchain_community.graphs.graph_document import GraphDocument, Node, Relationship
+from .llm import DspyLM
 
 class Cluster(BaseModel):
     representative: str
@@ -16,13 +16,18 @@ BATCH_SIZE = 8
 
 # prompts
 make_cluster_prompt = """
-Find one cluster of items from the list that are strictly the same entity, just phrased differently (e.g., different tenses, plural/singular, minor spelling variations, or common synonyms).
+Find one cluster of items from the entities list that are strictly the same entity, just phrased differently (e.g., different tenses, plural/singular, minor spelling variations, or common synonyms).
 Do NOT cluster items that are related but not exactly the same (e.g., do not cluster "linear ODEs" with "ODEs", or "2nd order ODEs" with "ODEs").
 Return the result as a JSON object with a single field "members" (a list of strings).
 
 Positive Example:
 {{
   "members": ["cat", "cats", "kitty"]
+}}
+
+If you can't find any cluster, respond with an empty list as such:
+{{
+  "members": []
 }}
 
 Negative Example:
@@ -68,7 +73,7 @@ Items: {batch_items}
 Clusters: {clusters}
 """
 
-def cluster_items(llm: CustomLLM, entities_list: set[str]) -> List[Cluster]:
+def cluster_items(llm: DspyLM, entities_list: set[str]) -> List[Cluster]:
     clusters = {}
     remaining_items = set(entities_list)
     no_progress_count = 0
@@ -86,8 +91,8 @@ def cluster_items(llm: CustomLLM, entities_list: set[str]) -> List[Cluster]:
             found_cluster = set(found_cluster['members'])
             prompt = validate_cluster_prompt.format(cluster_members=', '.join(found_cluster))
             updated_cluster = llm.call_json(prompt)
-            
-            if updated_cluster and len(updated_cluster['members']) > 1:
+            print('UPDATED CLUSTER: ', updated_cluster) 
+            if updated_cluster and 'members' in updated_cluster and len(updated_cluster['members']) > 1:
                 updated_cluster = set(updated_cluster['members'])
                 no_progress_count = 0
 
@@ -152,9 +157,11 @@ def cluster_items(llm: CustomLLM, entities_list: set[str]) -> List[Cluster]:
 
                 for i, assignment in zip(batch, assignments):
                     if assignment and assignment.lower() != 'none' and assignment in clusters:
+                        print(f"{i} added to cluster {clusters[assignment]}")
                         clusters[assignment].members.add(i)
                     
                     else:
+                        print(f"Creating cluster for {i}")
                         # create a new cluster for this item
                         new_cluster = Cluster(
                             representative=i,
@@ -163,16 +170,19 @@ def cluster_items(llm: CustomLLM, entities_list: set[str]) -> List[Cluster]:
                         clusters[i] = new_cluster
     return list(clusters.values())
 
-def cluster_graph(llm: CustomLLM, graph: GraphDocument) -> GraphDocument:
+def cluster_graph(llm: DspyLM, graph: GraphDocument) -> GraphDocument:
     nodes_set = {node.id for node in graph.nodes}
     predicates_set = {r.type for r in graph.relationships}
 
     node_clusters = cluster_items(llm, nodes_set)
-    predicate_clusters = cluster_items(llm, predicates_set)
+    #predicate_clusters = cluster_items(llm, predicates_set)
+    #print(predicate_clusters)
 
     updated_nodes = [Node(id=cluster.representative, type='Entity') for cluster in node_clusters]
     updated_relationships = []
+    existing_relationships = set()
 
+    # one edge across 2 entities
     for r in graph.relationships:
         updated_subj, updated_pred, updated_obj = '', '', ''
 
@@ -182,24 +192,26 @@ def cluster_graph(llm: CustomLLM, graph: GraphDocument) -> GraphDocument:
                 updated_subj = cluster.representative
 
         # check predicate in predicate clusters
-        for cluster in predicate_clusters:
-            if r.type in cluster.members:
-                updated_pred = cluster.representative
+        # for cluster in predicate_clusters:
+        #     if r.type in cluster.members:
+        #         updated_pred = cluster.representative
 
         # check object in node clusters
         for cluster in node_clusters:
             if r.target.id in cluster.members:
                 updated_obj = cluster.representative
 
-        if updated_subj != updated_obj:
+        if updated_subj != updated_obj and (updated_subj, updated_obj) not in existing_relationships:
             # avoid self loops
             updated_relationships.append(Relationship(
                 source=Node(id=updated_subj, type='Entity'),
                 target=Node(id=updated_obj, type='Entity'),
-                type=updated_pred
+                type=r.type
                 ))
+            existing_relationships.add((updated_subj, updated_obj))
     graph.nodes = updated_nodes
     graph.relationships = list(updated_relationships)
+    #print(f"final num of relationships: {len(graph.relationships)}")
     return graph
                 
 
