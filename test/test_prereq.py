@@ -1,124 +1,94 @@
 import numpy as np
-import warnings
-import pickle 
 import json
-import re
-import time
 import dspy
 import os
-from itertools import permutations
+import warnings
+from huggingface_hub import login
 from typing import List, Tuple, Dict
 from sklearn.metrics import precision_score, recall_score, f1_score
-from src import get_entities, has_prerequisite_batch, cluster_items
+from src import get_entities, has_prerequisite, has_prerequisite_batch, cluster_items
 
-BATCH_SIZE = 10
-
-
-class Context:
-    def __init__(self, dataDir):
-        # self.courseDir = os.path.join(dataDir, 'Dataset/ML/')
-        # self.captionFilenameList = ['Captions_machine-learning_Stanford.json', 'Captions_machine-learning_Washington.json']
-        # self.conceptFilename = 'CoreConcepts_ML' 
-        # self.prereqLabels = 'ML_LabeledFile'
+class TestDataLoader:
+    def __init__(self, data_dir: str, domain: str ='CS'):
+        valid_domains = ['CS', 'MATH']
+        if domain.upper() not in valid_domains:
+            raise Exception('domain should be in ', valid_domains)
         
-        self.courseDir = os.path.join(dataDir, 'Dataset/DSA/')
-        self.captionFilenameList = ['Captions_data-structure-and-algorithm_UC-San-Diego.json', 'Captions_algorithms_Stanford.json', 'Captions_algorithms_Princeton.json']
-        self.conceptFilename = 'CoreConcepts_DSA'
-        self.prereqLabels = 'DSA_LabeledFile'
+        self.domain = domain
+        self.data_dir = data_dir
+        self.is_prereq = {}
+        self.load_data()
+
+    def load_data(self):
+        data_files = os.listdir(self.data_dir)
+        if (self.domain + '.edges' not in data_files) and (self.domain + '.edges_neg' not in data_files):
+            raise Exception('files are not present in data dir!')
         
-        self.captions = []
-        self.conceptList = []
-        self.isPrereq = {} # key: (head, tail), value: true if head is prereq of tail
-        self.synonymMap = {}
-        self.loadGroundTruth()
-        
-    def loadGroundTruth(self):
-        for filename in self.captionFilenameList:
-            with open(os.path.join(self.courseDir, filename), 'r') as frCap:
-                for line in frCap.readlines():
-                    self.captions.append(json.loads(line.strip()))
-        with open(self.courseDir+self.conceptFilename, 'r') as frCon:
-            for line in frCon.readlines():
-                words = line.strip().split("::;")
-                self.conceptList.append(words[0])
-                for synonym in words:
-                    self.synonymMap[synonym.lower()] = words[0].lower()
+        # prerequisites present
+        with open(os.path.join(self.data_dir, self.domain + '.edges'), 'r') as f:
+            for i, line in enumerate(f.readlines()):
+                entities = line.split('\t')
+                if len(entities) != 2:
+                    raise Exception(f'line {i+1} does not have two concepts')
+                self.is_prereq[(entities[1], entities[0])] = True
 
+        # prerequisites present
+        with open(os.path.join(self.data_dir, self.domain + '.edges_neg'), 'r') as f:
+            for i, line in enumerate(f.readlines()):
+                entities = line.split('\t')
+                if len(entities) != 2:
+                    raise Exception(f'line {i+1} does not have two concepts')
+                self.is_prereq[(entities[1], entities[0])] = False
 
-        self.Cn = len(self.conceptList)
-        self.Vn = len(self.captions)
-        print('Concept list length:', self.Cn)
-        print('Captions length:', self.Vn)
+    def evaluate_concepts(self, preds: List[Tuple[str, str]]) -> Dict[str, float]:
+        all_pairs = list(self.is_prereq.keys())
+        y_true, y_pred = [], []
 
-        # load prereqs
-        with open(self.courseDir+self.prereqLabels, 'r') as fr:
-            for line in fr.readlines():
-                words = line.strip().split('\t\t')
-                if len(words) < 3:
-                    raise Exception("line doesn't have 3 values: ", words)
-                head, tail = words[0], words[1]
-                if words[2] == '-':
-                    self.isPrereq[(head, tail)] = False
-                    self.isPrereq[(tail, head)] = False
-                elif words[2] == '1-':
-                    self.isPrereq[(tail, head)] = True
-                elif words[2] == '-1':
-                    self.isPrereq[(head, tail)] = True
-                elif words[2] == 'w':
-                    self.isPrereq[(head, tail)] = True
-                    self.isPrereq[(tail, head)] = True
-        print('Prerequisites length: ', len(self.isPrereq))
+        pred_set = set(preds)
 
-    def evaluate_prerequisites(self, predicted_prerequisites: List[Tuple[str, str]]) -> Dict[str, float]:
-        pred_norm = set()
-        for head, tail in predicted_prerequisites:
-            h = self.synonymMap.get(head.lower(), head.lower())
-            t = self.synonymMap.get(tail.lower(), tail.lower())
-            pred_norm.add((h, t))
+        for pair in all_pairs:
+            is_true_prereq = self.is_prereq[pair]
+            is_predicted = pair in pred_set
+            
+            y_true.append(1 if is_true_prereq else 0)
+            y_pred.append(1 if is_predicted else 0)
+            if is_predicted and not is_true_prereq:
+                print(pair)
 
-        true_prereqs = {pair for pair, is_true in self.isPrereq.items() if is_true}
-        true_non_prereqs = {pair for pair, is_true in self.isPrereq.items() if not is_true}
-        
-        true_positives = len(pred_norm & true_prereqs)
-        false_positives = len(pred_norm & true_non_prereqs)
-        false_negatives = len(true_prereqs - pred_norm)
-        true_negatives = len(true_non_prereqs - pred_norm)
-        
-        print(pred_norm & true_non_prereqs)
+        y_true = np.array(y_true)
+        y_pred = np.array(y_pred)
 
-        precision = true_positives / (true_positives + false_positives) if (true_positives + false_positives) > 0 else 0.0
-        recall = true_positives / (true_positives + false_negatives) if (true_positives + false_negatives) > 0 else 0.0
-        f1 = (
-            2 * precision * recall / (precision + recall)
-            if (precision + recall) > 0
-            else 0.0
-        )
+        precision = precision_score(y_true, y_pred, zero_division=0)
+        recall = recall_score(y_true, y_pred, zero_division=0)
+        f1 = f1_score(y_true, y_pred, zero_division=0)
 
         return {
             'precision': precision,
             'recall': recall,
-            'f1': f1,
+            'f1': f1
         }
 
+
 if __name__ == '__main__':
+    warnings.filterwarnings('ignore')
+    dataloader = TestDataLoader(
+            data_dir='../RefD-dataset/Course',
+            domain='CS'
+            )
 
-    warnings.filterwarnings("ignore")
-    context = Context('../ACL 2017')
-
-    # create llm
+    login(token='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')
+    # llm = dspy.LM('gemini/gemini-2.5-flash-lite', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
     llm = dspy.LM('gemini/gemini-2.5-flash-lite-preview-06-17', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
-    # llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
+    # llm = dspy.LM('openai/gpt-4.1-mini', api_key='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')
     dspy.configure(lm=llm)
 
-    has_prereqs = has_prerequisite_batch(list(context.isPrereq.keys())) 
-    prereq_preds = []
-    
-    for has_prereq, concept_pair in zip(has_prereqs, list(context.isPrereq.keys())):
-        if has_prereq:
-            prereq_preds.append(concept_pair)
+    preds = []
+    for i, concept_pair in enumerate(list(dataloader.is_prereq.keys())):
+        print(f'processing {i+1} / {len(list(dataloader.is_prereq.keys()))}')
+        if has_prerequisite(concept_pair):
+            preds.append(concept_pair)
 
-    result = context.evaluate_prerequisites(prereq_preds)
-    print(result)
-        
-
+    results = dataloader.evaluate_concepts(preds)
+    print(results)
     
+

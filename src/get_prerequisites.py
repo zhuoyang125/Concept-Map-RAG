@@ -21,6 +21,18 @@ class BatchPrerequisiteExtraction(dspy.Signature):
             desc='Return a list of booleans, where each boolean specifies whether the head is a prerequisite of the tail per concept pair.'
             )
 
+class PrerequisiteExtraction(dspy.Signature):
+    '''
+    Given concept A and concept B, determine if concept A is a prerequisite of concept B. 
+    Prerequisite means that being familiar with concept A is crucial to learning
+    concept B. Provide an explanation for your prediction.
+    '''
+    concept_a: str = dspy.InputField(desc='concept A')
+    concept_b: str = dspy.InputField(desc='concept B')
+    # context: str = dspy.InputField(desc='context describing concept A and B')
+    is_prereq: bool = dspy.OutputField(desc='if concept A is a prerequisite of concept B')
+    explanation: str = dspy.OutputField(desc='explanation for the decision')
+
 
 def get_prerequisite_candidates(concept_list: List[str], entity_appearance: Dict[str, int]) -> List[Tuple[str, str]]:
     '''
@@ -68,3 +80,19 @@ def has_prerequisite_batch(concept_pairs: List[Tuple[str, str]], batch_size: int
         overall_has_prerequisites.extend(result.has_prerequisites) 
     
     return overall_has_prerequisites
+
+def has_prerequisite(concept_pair: Tuple[str, str]) -> bool:
+    '''
+    Returns whether the head concept is a prerequisite of the tail concept.
+    
+    Args:
+        concept_pair: (concept_a, concept_b)
+        context: context mentioning concept_a and concept_b to aid in deciding
+
+    Returns:
+        boolean on whether concept_a is a prerequisite of concept_b.
+    '''
+    predictor = dspy.Predict(PrerequisiteExtraction)
+    result = predictor(concept_a=concept_pair[0], concept_b=concept_pair[1])
+    return result
+
