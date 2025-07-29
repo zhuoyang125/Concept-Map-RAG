@@ -8,19 +8,17 @@ from .llm import DspyLM
 
 class BatchPrerequisiteExtraction(dspy.Signature):
     """
-    For each concept pair (A, B), return ONLY a float in [-1, 1].
-    -1 means B is definitely a prerequisite of A,
-    1 means A is definitely a prerequisite of B,
-    0 means no prerequisite relationship.
-    Values in [0, 1] represent confidence that A is a prerequisite of B.
-    Values in [-1, 0] represent confidence that B is a prerequisite of A.
+    For each concept pair (A, B), return a boolean on whether A is a prerequisite of B.
+    Prerequisite means that being familiar with concept A is crucial to learning
+    concept B.
 
-    Return scores as a comma-separated list in the same order as the input pairs.
+    Return a list of booleans per concept pair, this list should be the SAME SIZE as 
+    number of pairs.
     """
 
-    concept_pairs: str = dspy.InputField(desc='list of concept pairs in the format: "1. A1, B1; 2. A2, B2"')
-    relation_scores: List[float] = dspy.OutputField(
-            desc='Return ONLY comma-separated floats in [-1, 1]. Do not include any other text.'
+    concept_pairs: str = dspy.InputField(desc="List of concept pairs in the form '(A, B), (C, D)...' ")
+    has_prerequisites: List[bool] = dspy.OutputField(
+            desc='Return a list of booleans, where each boolean specifies whether the head is a prerequisite of the tail per concept pair.'
             )
 
 
@@ -39,50 +37,34 @@ def get_prerequisite_candidates(concept_list: List[str], entity_appearance: Dict
     print('num candidate pairs: ', len(candidate_pairs))
     return list(candidate_pairs)
 
-def has_prerequisite_batch(llm: DspyLM, concept_pairs: list[tuple[str, str]], batch_size: int = 8) -> list[float]:
+def has_prerequisite_batch(concept_pairs: List[Tuple[str, str]], batch_size: int = 8) -> List[bool]:
     """
     Process concept pairs in batches.
     
     Args:
-        llm: DspyLM instance
         concept_pairs: List of (concept_a, concept_b) tuples
         batch_size: Number of pairs to process per batch
     
     Returns:
-        List of relation scores corresponding to input pairs
+        List of booleans, one per concept pair on whether its head is a prerequisite
+        of its tail.
     """
-    all_scores = []
+    overall_has_prerequisites = []
     
     # Process in batches
     for i in range(0, len(concept_pairs), batch_size):
+        print(f'prereq processing batch {i//batch_size + 1} / {len(concept_pairs) // batch_size + 1}')
         batch = concept_pairs[i:i+batch_size]
         
         # Format batch for prompt
-        formatted_pairs = "; ".join([
-            f"{j+1}. {pair[0]}, {pair[1]}" 
-            for j, pair in enumerate(batch)
+        formatted_pairs = ", ".join([
+            f"({pair[0]}, {pair[1]})" 
+            for pair in batch
         ])
         
-        try:
-            with dspy.context(lm=llm):
-                predictor = dspy.Predict(BatchPrerequisiteExtraction)
-                result = predictor(concept_pairs=formatted_pairs)
-            
-            # Parse comma-separated scores
-            scores = result.relation_scores
-            
-            # Validate we got the right number of scores
-            if len(scores) != len(batch):
-                print(f"Warning: Expected {len(batch)} scores, got {len(batch_scores)}")
-                # Pad with zeros if needed
-                while len(batch_scores) < len(batch):
-                    batch_scores.append(0.0)
-            
-            all_scores.extend(scores[:len(batch)])
-            
-        except Exception as e:
-            print(f"Error processing batch {i//batch_size + 1}: {e}")
-            # Add zeros for failed batch
-            all_scores.extend([0.0] * len(batch))
+        predictor = dspy.Predict(BatchPrerequisiteExtraction)
+        result = predictor(concept_pairs=formatted_pairs)
+             
+        overall_has_prerequisites.extend(result.has_prerequisites) 
     
-    return all_scores
+    return overall_has_prerequisites

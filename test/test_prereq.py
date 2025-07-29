@@ -4,20 +4,22 @@ import pickle
 import json
 import re
 import time
+import dspy
 import os
 from itertools import permutations
+from typing import List, Tuple, Dict
 from sklearn.metrics import precision_score, recall_score, f1_score
-from src import CustomLLM, ConceptRanker, get_entities, get_prerequisites, cluster_items
+from src import get_entities, has_prerequisite_batch, cluster_items
 
 BATCH_SIZE = 10
 
 
 class Context:
     def __init__(self, dataDir):
-        # self.courseDir = '../rawdata/Dataset/ML/'
+        # self.courseDir = os.path.join(dataDir, 'Dataset/ML/')
         # self.captionFilenameList = ['Captions_machine-learning_Stanford.json', 'Captions_machine-learning_Washington.json']
-        # self.conceptFilename = 'CoreConcepts_ML'
-        # self.dataStructureDir = '../datastructure/20170109/ML/'
+        # self.conceptFilename = 'CoreConcepts_ML' 
+        # self.prereqLabels = 'ML_LabeledFile'
         
         self.courseDir = os.path.join(dataDir, 'Dataset/DSA/')
         self.captionFilenameList = ['Captions_data-structure-and-algorithm_UC-San-Diego.json', 'Captions_algorithms_Stanford.json', 'Captions_algorithms_Princeton.json']
@@ -26,13 +28,13 @@ class Context:
         
         self.captions = []
         self.conceptList = []
-        self.isPrereq = {} # key: (head, tail), value: true if head has tail as prereq
+        self.isPrereq = {} # key: (head, tail), value: true if head is prereq of tail
         self.synonymMap = {}
         self.loadGroundTruth()
         
     def loadGroundTruth(self):
         for filename in self.captionFilenameList:
-            with open(self.courseDir+filename, 'r') as frCap:
+            with open(os.path.join(self.courseDir, filename), 'r') as frCap:
                 for line in frCap.readlines():
                     self.captions.append(json.loads(line.strip()))
         with open(self.courseDir+self.conceptFilename, 'r') as frCon:
@@ -40,7 +42,7 @@ class Context:
                 words = line.strip().split("::;")
                 self.conceptList.append(words[0])
                 for synonym in words:
-                    self.synonymMap[words[0]] = synonym
+                    self.synonymMap[synonym.lower()] = words[0].lower()
 
 
         self.Cn = len(self.conceptList)
@@ -67,18 +69,25 @@ class Context:
                     self.isPrereq[(tail, head)] = True
         print('Prerequisites length: ', len(self.isPrereq))
 
-    def evaluate_prerequisites(self, predicted_prerequisites):
-        preq_norm = set()
+    def evaluate_prerequisites(self, predicted_prerequisites: List[Tuple[str, str]]) -> Dict[str, float]:
+        pred_norm = set()
         for head, tail in predicted_prerequisites:
             h = self.synonymMap.get(head.lower(), head.lower())
             t = self.synonymMap.get(tail.lower(), tail.lower())
             pred_norm.add((h, t))
 
         true_prereqs = {pair for pair, is_true in self.isPrereq.items() if is_true}
+        true_non_prereqs = {pair for pair, is_true in self.isPrereq.items() if not is_true}
         
         true_positives = len(pred_norm & true_prereqs)
-        precision = true_positives / len(pred_norm) if pred_norm else 0.0
-        recall = true_positives / len(true_prereqs) if true_prereqs else 0.0
+        false_positives = len(pred_norm & true_non_prereqs)
+        false_negatives = len(true_prereqs - pred_norm)
+        true_negatives = len(true_non_prereqs - pred_norm)
+        
+        print(pred_norm & true_non_prereqs)
+
+        precision = true_positives / (true_positives + false_positives) if (true_positives + false_positives) > 0 else 0.0
+        recall = true_positives / (true_positives + false_negatives) if (true_positives + false_negatives) > 0 else 0.0
         f1 = (
             2 * precision * recall / (precision + recall)
             if (precision + recall) > 0
@@ -97,27 +106,19 @@ if __name__ == '__main__':
     context = Context('../ACL 2017')
 
     # create llm
-    llm = CustomLLM('gemma3n:e4b')
+    llm = dspy.LM('gemini/gemini-2.5-flash-lite-preview-06-17', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
+    # llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
+    dspy.configure(lm=llm)
 
-
-    ordered_pairs = list(permutations(context.conceptList, 2))
-    predicted_prerequisites = set()
-    start_idx = 0
+    has_prereqs = has_prerequisite_batch(list(context.isPrereq.keys())) 
+    prereq_preds = []
     
-    if os.path.exists('predicted_prerequisites.pkl'):
-        with open('predicted_prerequisites.pkl', 'rb') as f:
-            predicted_prerequisites, start_idx = pickle.load(f)
-    
-    remaining_pairs = ordered_pairs[start_idx:]
-    for i in range(start_idx, len(remaining_pairs)):
-        print(f"pair {i + 1} / {len(remaining_pairs)}")
-        pair = remaining_pairs[i]
-        if get_prerequisites(llm, pair[0], pair[1]):
-            predicted_prerequisites.add(pair)
-        with open('predicted_prerequisites.pkl', 'wb') as f:
-            pickle.dump((predicted_prerequisites, i), f)
+    for has_prereq, concept_pair in zip(has_prereqs, list(context.isPrereq.keys())):
+        if has_prereq:
+            prereq_preds.append(concept_pair)
 
-    results = evaluate_prerequisites(predicted_prerequisites)
-    print(results)
+    result = context.evaluate_prerequisites(prereq_preds)
+    print(result)
+        
 
     

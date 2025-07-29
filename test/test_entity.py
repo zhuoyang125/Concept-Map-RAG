@@ -5,117 +5,157 @@ import re
 import time
 import os
 import dspy
+from typing import List, Dict
 from huggingface_hub import login
+from datasets import load_dataset
 from collections import defaultdict
 from sklearn.metrics import precision_score, recall_score, f1_score
-from src import DspyLM, ConceptRanker, get_entities, analyse_entity_relevance
+from thefuzz import fuzz
+from src import DspyLM, ConceptRanker, get_entities, filter_entities, extract_concepts_stat, cluster_items
 
-class Context:
-    def __init__(self, dataDir):
-        self.dataDir = dataDir
-        self.captions = {}
-        self.conceptList = {}
-        self.synonym_to_rep = {}
-        self.testNames = []
-        self.loadGroundTruth()
+class TestDataLoader:
+    def __init__(self, dataset_name='inspec'):
+       self.dataset_name = dataset_name
+       # mapping from id to caption/concepts
+       self.captions = {}
+       self.concepts = {}
+       self.ids = []
+       self.loadGroundTruth(self.dataset_name)
 
-    def loadGroundTruth(self):
-        # load captions
-        for file in os.listdir(self.dataDir):
-            if file.endswith('.txt'):
-                name = os.path.splitext(file)[0]
-                print('processing: ', name)
-                with open(os.path.join(self.dataDir, file), 'r') as textfile:
-                    ann_file = os.path.join(self.dataDir, name + '.ann')
-                    if os.path.exists(ann_file):
-                        # load the captions first
-                        id_to_name = {}
-                        synonym_pairs = []
-                        file_captions = []
-                        for line in textfile:
-                            file_captions.append(line.strip())
-                        self.captions[name] = file_captions
-                        with open(os.path.join(self.dataDir, name + '.ann'), 'r') as annfile:
-                            concepts = set()
-                            for line in annfile:
-                                if line.startswith('T'):
-                                    parts = line.strip().split('\t')
-                                    if len(parts) == 3:
-                                        entity_id = parts[0]
-                                        entity_name = parts[2].strip()
-                                        id_to_name[entity_id] = entity_name
-                                        concepts.add(entity_name)
-                                elif line.startswith('*'): # synonym
-                                    parts = line.strip().split()
-                                    if len(parts) == 4 and parts[1] == 'Synonym-of':
-                                        synonym_pairs.append((parts[2], parts[3]))
-                        parent = {}
-                        def find(x):
-                            while parent[x] != x:
-                                parent[x] = parent[parent[x]]
-                                x = parent[x]
-                            return x
+    def loadGroundTruth(self, dataset_name: str) -> None:
+        if dataset_name == 'inspec':
+            ds = load_dataset('taln-ls2n/inspec')
+            test_ds = ds['test']
+            for row in test_ds:
+                idx = int(row['id'])
+                caption = row['abstract']
+                concepts = row['keyphrases']
+                self.captions[idx] = caption
+                self.concepts[idx] = concepts
+                self.ids.append(idx)
+        elif dataset_name == 'semeval2017':
+            ds = load_dataset("Supraj/SemEval2017")
+            train_ds = ds['train']
+            for row in train_ds:
+                idx = row['id']
+                caption = row['paragraph']
+                concepts = row['keyphrases']
+                self.captions[idx] = caption
+                self.concepts[idx] = concepts
+                self.ids.append(idx)
+            
+        else:
+            raise Exception('invalid dataset name specified')
 
-                        def union(x, y):
-                            px, py = find(x), find(y)
-                            if px != py:
-                                parent[py] = px
+    def _fuzz_concepts_match(self, actual_concept, predicted_concept, high_threshold=95, low_threshold=65):
+        if len(actual_concept.split()) < 3:
+            return fuzz.ratio(actual_concept, predicted_concept) > high_threshold
+        else:
+            return fuzz.ratio(actual_concept, predicted_concept) > low_threshold
 
-                        # Initialize parent pointers
-                        for eid in id_to_name:
-                            parent[eid] = eid
+    def evaluate_concepts(self, test_ids: List[int], predicted_concepts: Dict[int, List[str]], use_fuzzy: bool = False) -> Dict[str, float]:
+        '''
+        test_ids: test ids used for prediction
+        predicted_concepts: concepts predicted from captions of test_ids
+        '''
+        total_true_positives = 0
+        total_false_positives = 0
+        total_false_negatives = 0
 
-                        # Union synonym pairs
-                        for eid1, eid2 in synonym_pairs:
-                            if eid1 in parent and eid2 in parent:
-                                union(eid1, eid2)
+        total_fuzzy_true_positives = 0
+        total_fuzzy_false_positives = 0
+        total_fuzzy_false_negatives = 0
 
-                        # Group by root parent
-                        groups = {}
-                        for eid in id_to_name:
-                            root = find(eid)
-                            if root not in groups:
-                                groups[root] = set()
-                            groups[root].add(id_to_name[eid])
+        for test_id in test_ids:
+            predicted_concepts_norm = {concept.lower() for concept in predicted_concepts[test_id]}
+            gt_concepts_norm = {concept.lower() for concept in self.concepts[test_id] if concept}
 
-                        # Assign representative (lex smallest) and build mapping
-                        for group in groups.values():
-                            rep = sorted(group)[0]  # Pick lex smallest as representative
-                            for concept in group:
-                                self.synonym_to_rep[concept] = rep 
+            if use_fuzzy:
+                # Fuzzy matching logic
+                matched_predicted = set()
+                matched_gt = set()
+                
+                # Find fuzzy matches
+                for pred_concept in predicted_concepts_norm:
+                    for gt_concept in gt_concepts_norm:
+                        if self._fuzz_concepts_match(gt_concept, pred_concept):
+                            matched_predicted.add(pred_concept)
+                            matched_gt.add(gt_concept)
+                            break  # Each predicted concept matches at most one GT concept
+            
+                fuzzy_true_positives = len(matched_predicted)
+                fuzzy_false_positives = len(predicted_concepts_norm - matched_predicted)
+                fuzzy_false_negatives = len(gt_concepts_norm - matched_gt)
 
-                        self.conceptList[name] = set(id_to_name.values())
-                    self.testNames.append(name)
+                total_fuzzy_true_positives += fuzzy_true_positives
+                total_fuzzy_false_positives += fuzzy_false_positives
+                total_fuzzy_false_negatives += fuzzy_false_negatives
 
+            # Exact matching (original logic)
+            true_positives = len(predicted_concepts_norm & gt_concepts_norm)
+            false_positives = len(predicted_concepts_norm - gt_concepts_norm)
+            false_negatives = len(gt_concepts_norm - predicted_concepts_norm)
+            
+            print('false positives: ', predicted_concepts_norm - gt_concepts_norm)
+            print('false negatives: ', gt_concepts_norm - predicted_concepts_norm)
+            print('=' * 50)
         
+            total_true_positives += true_positives
+            total_false_positives += false_positives
+            total_false_negatives += false_negatives
 
-    def evaluate_concepts(self, test_name, predicted_concepts):
-        predicted_concepts = {concept.lower() for concept in predicted_concepts}
-        gt_concepts = {self.synonym_to_rep[concept].lower() for concept in self.conceptList[test_name]}
-
-        true_positives = len(predicted_concepts & gt_concepts)
-        false_positives = predicted_concepts - (predicted_concepts & gt_concepts)
-        false_negatives = gt_concepts - (predicted_concepts & gt_concepts)
-        print('false positives: ', false_positives)
-        print('=' * 50)
-        print('false negatives: ', false_negatives)
-        precision = true_positives / len(predicted_concepts) if predicted_concepts else 0.0
-        recall = true_positives / len(gt_concepts) if gt_concepts else 0.0
+        precision = (
+            total_true_positives / (total_true_positives + total_false_positives)
+            if (total_true_positives + total_false_positives) > 0 else 0.0
+        )
+        recall = (
+            total_true_positives / (total_true_positives + total_false_negatives)
+            if (total_true_positives + total_false_negatives) > 0 else 0.0
+        )
         f1 = (
             2 * precision * recall / (precision + recall)
-            if (precision + recall) > 0.0
-            else 0.0
+            if (precision + recall) > 0.0 else 0.0
         )
-
-        return {
-            'precision': precision,
-            'recall': recall,
-            'f1': f1
-        }
+        if use_fuzzy:
+            fuzzy_precision = (
+                total_fuzzy_true_positives / (total_fuzzy_true_positives + total_fuzzy_false_positives)
+                if (total_fuzzy_true_positives + total_fuzzy_false_positives) > 0 else 0.0
+            )
+            fuzzy_recall = (
+                total_fuzzy_true_positives / (total_fuzzy_true_positives + total_fuzzy_false_negatives)
+                if (total_fuzzy_true_positives + total_fuzzy_false_negatives) > 0 else 0.0
+            )
+            fuzzy_f1 = (
+                2 * fuzzy_precision * fuzzy_recall / (fuzzy_precision + fuzzy_recall)
+                if (fuzzy_precision + fuzzy_recall) > 0.0 else 0.0
+            )
+            return {
+                'precision': precision,
+                'recall': recall,
+                'f1': f1,
+                'total_true_positives': total_true_positives,  # renamed
+                'total_false_positives': total_false_positives,  # renamed
+                'total_false_negatives': total_false_negatives,  # renamed
+                'fuzzy_precision': fuzzy_precision,
+                'fuzzy_recall': fuzzy_recall,
+                'fuzzy_f1': fuzzy_f1,
+                'total_fuzzy_true_positives': total_fuzzy_true_positives,  # renamed
+                'total_fuzzy_false_positives': total_fuzzy_false_positives,  # renamed
+                'total_fuzzy_false_negatives': total_fuzzy_false_negatives,  # renamed
+            }
+        else:
+            return {
+                'precision': precision,
+                'recall': recall,
+                'f1': f1,
+                'total_true_positives': total_true_positives,
+                'total_false_positives': total_false_positives,
+                'total_false_negatives': total_false_negatives,
+            }
 
 if __name__ == '__main__':
     warnings.filterwarnings('ignore')
-    context = Context('../semeval_articles_test')
+    dataloader = TestDataLoader('inspec')
 
         
     # entity extraction code
@@ -123,38 +163,38 @@ if __name__ == '__main__':
     # dspy.configure(lm=llm)
 
     login(token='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')
+    # llm = dspy.LM('gemini/gemini-2.5-flash-lite', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
     llm = dspy.LM('gemini/gemini-2.5-flash-lite-preview-06-17', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
-    # llm = dspy.LM('openai/gpt-4.1', api_key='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')
+    # llm = dspy.LM('openai/gpt-4.1-mini', api_key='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')
     dspy.configure(lm=llm)
 
-    ranker = ConceptRanker(model_name='sentence-transformers/all-MiniLM-L6-v2',
-                           eps=0.1,
-                           min_samples=2,
-                           top_clusters=None
-                           )
+    # ranker = ConceptRanker(model_name='sentence-transformers/all-MiniLM-L6-v2',
+    #                        eps=0.1,
+    #                        min_samples=2,
+    #                        top_clusters=None
+    #                        )
+    predicted_concepts = {}
+    for i, test_id in enumerate(dataloader.ids):
+        print(f"Processing {i+1} / {len(dataloader.ids)}")
+        # stat_entities =  extract_concepts_stat(dataloader.captions[test_id])
+        llm_entities = get_entities(dataloader.captions[test_id])
+        # clusters  = cluster_items(llm_entities)
+        # print(filtered_entities)
+        # print(dataloader.concepts[test_id])
+        # combining them
+        # combined_entities = set(llm_entities + stat_entities)
+        filtered_entities = filter_entities(dataloader.captions[test_id], list(llm_entities))
 
-    selected_entities = set()
+        predicted_concepts[test_id] = filtered_entities
+        # selected_entities = results['selected_concepts']
+        # main_topic = get_main_topic(dataloader.captions[test_id])
+        # is_relevant = analyse_entity_relevance(main_topic, entities)
+        # filtered_entities = [entity for entity, relevance in zip(entities, is_relevant) if relevance]
+        # clusters = cluster_items(entities)
+        # selected_entities = [cluster.representative for cluster in clusters]
+    overall_results = dataloader.evaluate_concepts(dataloader.ids, predicted_concepts, use_fuzzy=True)
+    print(overall_results)
 
-    file_path = 'selected_concepts.json'
 
-    if os.path.exists(file_path):
-        with open(file_path, 'r') as f:
-            selected_entities = json.load(f)
-            selected_entities = set(selected_entities)
-    else:
-        all_entities = set()
-        for i, caption in enumerate(context.captions):
-            print(f'caption {i+1} / {len(context.captions)}')
-            entities = get_entities(llm, caption)
-            all_entities.update(entities)
-
-        results = ranker.rank_concepts_dbscan(course_concepts=list(all_entities), max_concepts_per_cluster=20)
-        selected_entities = results['selected_concepts']
-        with open(file_path, 'w') as f:
-            json.dump(selected_entities, f, indent=4)
-
-    print(selected_entities)
-
-    results = context.evaluate_concepts(selected_entities)
-    print(results)
-
+    # results = ranker.rank_concepts_dbscan(course_concepts=list(all_entities), max_concepts_per_cluster=20)
+    # selected_entities = results['selected_concepts'

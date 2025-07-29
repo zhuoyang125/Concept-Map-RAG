@@ -11,7 +11,7 @@ from langchain_community.graphs.graph_document import GraphDocument, Node, Relat
 from typing import Set, Tuple
 from pypdf import PdfReader
 from llm import CustomLLM
-from get_entities import get_entities, EntityList
+from src.get_entities_llm import get_entities, EntityList
 from get_relations import get_relations, RelationList
 from clustering import cluster_graph
 

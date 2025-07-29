@@ -19,7 +19,7 @@ import torch
 from huggingface_hub import login
 from .clustering import cluster_items
 from .llm import LangchainLM, DspyLM
-from .get_entities import get_entities, filter_entities
+from .get_entities_llm import get_entities, filter_entities
 from .get_prerequisites import has_prerequisite_batch, get_prerequisite_candidates
 
 # concept ranker
@@ -263,13 +263,6 @@ class ConceptRanker:
         }
         
         return results
-    
-
-def extract_entities_spotlight(text: str, confidence: float) -> List[str]:
-    spotlight = DBpediaSpotlight()
-    res = spotlight(query=text, confidence=confidence)
-    entities = [e['@surfaceForm'] for e in res['Resources']]
-    return entities
 
 if __name__ == '__main__': # remove this during prod
     warnings.filterwarnings("ignore")
@@ -313,20 +306,6 @@ if __name__ == '__main__': # remove this during prod
     llm = dspy.LM('openai/gpt-4o-mini', api_key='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')
     dspy.configure(lm=llm)
 
-    # extract seeds
-    # seed_candidates = set()
-    # for doc in documents:
-    #     seeds = get_entities(llm, doc)
-    #     seed_candidates.update(seeds.entities)
-    #
-    # vectorizer = TfidfVectorizer(vocabulary=seed_candidates, ngram_range=(1,3), lowercase=True)
-    # tfidf_matrix = vectorizer.fit_transform(documents)
-    #
-    # tfidf_scores = np.asarray(tfidf_matrix.sum(axis=0)).flatten()
-    # seed_scores = dict(zip(vectorizer.get_feature_names_out(), tfidf_scores))
-    # sorted_seeds = sorted(seed_scores.items(), key=lambda x:x[1], reverse=True)
-    # for seed, score in sorted_seeds:
-    #     print(f"{seed}: {score:.4f}")
 
     # extract entities
     all_entities = set()

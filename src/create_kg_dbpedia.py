@@ -14,7 +14,7 @@ from llm import CustomLLM
 from dbpedia_spotlight import DBpediaSpotlight
 from clustering import cluster_graph
 from get_relations import get_relations
-from get_entities import get_entities
+from src.get_entities_llm import get_entities
 
 # remove this during prod
 warnings.filterwarnings("ignore")
