@@ -1,0 +1,184 @@
+from pydantic import BaseModel
+from typing import List, Set, Optional, Dict
+from llm import CustomLLM
+from langchain_community.graphs.graph_document import GraphDocument, Node, Relationship
+
+class Cluster(BaseModel):
+    representative: str
+    members: set[str]
+
+class StringList(BaseModel):
+    items: List[Optional[str]]
+
+LOOP_N = 8
+BATCH_SIZE = 8
+
+# prompts
+make_cluster_prompt = """
+Find one cluster of semantically similar items from the list.
+A cluster should contain items that are the same in meaning, with different tenses, plural forms, stem forms, or cases.
+Return the result as a JSON object with a single field "members" (a list of strings).
+Example:
+{{
+  "members": ["cat", "cats", "kitty"]
+}}
+Entities: {entities}
+"""
+
+validate_cluster_prompt = """
+Validate if these items belong in the same cluster.
+A cluster should contain items that are the same in meaning, with different tenses, plural forms, stem forms, or cases.
+Return the result as a JSON object with a single field "members" (a list of strings).
+Example:
+{{
+  "members": ["cat", "cats", "kitty"]
+}}
+cluster: {cluster_members}
+"""
+
+choose_representative_prompt = """
+Select the best item name to represent the cluster of similar terms, ideally from the cluster.
+Prefer shorter names and generalisability across the cluster.
+Cluster: {cluster_members}
+Return the result as a JSON object with two fields: "representative" (string), "members" (list of strings).
+Example:
+{{
+  "representative": "cat",
+  "members": ["cat", "cats", "kitty"]
+}}
+"""
+
+check_existing_clusters_prompt = """
+Determine if the given items can be added to any of the existing clusters.
+Return the result as a JSON object with a single field "assignments" (a list of strings, each being the representative of the matching cluster or "None" for no match, in order).
+Example:
+{{
+  "assignments": ["cat", "None", "dog"]
+}}
+Items: {batch_items}
+Clusters: {clusters}
+"""
+
+def cluster_items(llm: CustomLLM, entities_list: set[str]) -> List[Cluster]:
+    clusters = {}
+    remaining_items = set(entities_list)
+    no_progress_count = 0
+
+    while (len(remaining_items)) > 0:
+        print('=' * 100)
+        print(f"Remaining items: {remaining_items}")
+
+        # prompt for possible cluster
+        prompt = make_cluster_prompt.format(entities=', '.join(remaining_items))
+        found_cluster = llm.call_json(prompt)
+            
+        if found_cluster:
+            # validate that cluster
+            found_cluster = set(found_cluster['members'])
+            prompt = validate_cluster_prompt.format(cluster_members=', '.join(found_cluster))
+            updated_cluster = llm.call_json(prompt)
+            
+            if updated_cluster and len(updated_cluster['members']) > 1:
+                updated_cluster = set(updated_cluster['members'])
+                no_progress_count = 0
+
+                # choose representative
+                prompt = choose_representative_prompt.format(cluster_members=', '.join(updated_cluster))
+                representative_response = llm.call_json(prompt)
+                representative = representative_response['representative'].strip() if representative_response else next(iter(updated_cluster))
+
+                clusters[representative] = Cluster(
+                            representative=representative,
+                            members=updated_cluster
+                            )
+                print('Cluster Found: ', representative, ':', updated_cluster)
+                remaining_items = remaining_items - updated_cluster
+                continue
+            no_progress_count += 1
+
+            if no_progress_count >= LOOP_N or len(remaining_items) == 0:
+                break
+        else:
+            no_progress_count += 1
+            if no_progress_count >= LOOP_N or len(remaining_items) == 0:
+                break
+                
+    # handle remaining entities, process in batches
+    if len(remaining_items) > 0:
+        print(f"Processing remaining items {len(remaining_items)}...")
+        items_to_process = list(remaining_items)
+
+        for i in range(0, len(items_to_process), BATCH_SIZE):
+            batch = items_to_process[i:min(i+BATCH_SIZE, len(items_to_process))]
+
+            # if no clusters have been formed, create a cluster per item
+            if not clusters:
+                for item in batch:
+                    clusters[item] = Cluster(
+                        representative=item,
+                        members={item}
+                        )
+                continue
+            
+
+            clusters_str = "; ".join(
+                f"{rep}: {', '.join(sorted(cluster.members))}" for rep, cluster in clusters.items()
+            )
+            prompt = check_existing_clusters_prompt.format(
+                batch_items=', '.join(batch),
+                clusters=clusters_str
+            )
+            response = llm.call_json(prompt)
+            assignments = [x.strip() for x in response['assignments']]
+
+            for i, assignment in zip(batch, assignments):
+                if assignment and assignment.lower() != 'none' and assignment in clusters:
+                    clusters[assignment].members.add(i)
+                
+                else:
+                    # create a new cluster for this item
+                    new_cluster = Cluster(
+                        representative=i,
+                        members={i}
+                        )
+                    clusters[i] = new_cluster
+    return list(clusters.values())
+
+def cluster_graph(llm: CustomLLM, graph: GraphDocument) -> GraphDocument:
+    nodes_set = {node.id for node in graph.nodes}
+    predicates_set = {r.type for r in graph.relationships}
+
+    node_clusters = cluster_items(llm, nodes_set)
+    predicate_clusters = cluster_items(llm, predicates_set)
+
+    updated_nodes = [cluster.representative for cluster in node_clusters]
+    updated_relationships = set()
+
+    for r in graph.relationships:
+        updated_subj, updated_pred, updated_obj = '', '', ''
+
+        # check subject in node clusters
+        for cluster in node_clusters:
+            if r.source.id in cluster.members:
+                updated_subj = cluster.representative
+
+        # check predicate in predicate clusters
+        for cluster in predicate_clusters:
+            if r.type in cluster.members:
+                updated_pred = cluster.representative
+
+        # check object in node clusters
+        for cluster in node_clusters:
+            if r.target.id in cluster.members:
+                updated_obj = cluster.representative
+
+        updated_relationships.add(Relationship(
+            source=Node(id=updated_subj, type='Entity'),
+            target=Node(id=updated_obj, type='Entity'),
+            type=updated_pred
+            ))
+    graph.nodes = updated_nodes
+    graph.relationships = list(updated_relationships)
+    return graph
+                
+
