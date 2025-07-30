@@ -2,8 +2,6 @@ import dspy
 from typing import List
 from pydantic import BaseModel
 from transformers import AutoTokenizer, AutoModel
-from .utils import get_similarity
-from .llm import DspyLM
 
 
 class EntityExtraction(dspy.Signature):

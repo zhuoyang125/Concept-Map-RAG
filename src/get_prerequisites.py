@@ -4,13 +4,14 @@ from typing import List, Tuple, Dict
 from pydantic import BaseModel, Field
 from transformers import AutoTokenizer, AutoModel
 from .utils import get_similarity
-from .llm import DspyLM
 
 class BatchPrerequisiteExtraction(dspy.Signature):
     """
     For each concept pair (A, B), return a boolean on whether A is a prerequisite of B.
     Prerequisite means that being familiar with concept A is crucial to learning
     concept B.
+    Do not consider cases where concept A is only helpful or related in practice—only
+    answer "yes" if concept B truly depends on the knowledge of concept A at a conceptual level.
 
     Return a list of booleans per concept pair, this list should be the SAME SIZE as 
     number of pairs.
@@ -23,9 +24,11 @@ class BatchPrerequisiteExtraction(dspy.Signature):
 
 class PrerequisiteExtraction(dspy.Signature):
     '''
-    Given concept A and concept B, determine if concept A is a prerequisite of concept B. 
-    Prerequisite means that being familiar with concept A is crucial to learning
-    concept B. Provide an explanation for your prediction.
+    Given concept A and concept B, determine if concept A is a *necessary* prerequisite of concept B. 
+    A prerequisite means that you cannot fully understand concept B without first understanding concept A.
+    Do not consider cases where concept A is only helpful or related in practice—only
+    answer "yes" if concept B truly depends on the knowledge of concept A at a conceptual level.
+    Provide an explanation for your prediction.
     '''
     concept_a: str = dspy.InputField(desc='concept A')
     concept_b: str = dspy.InputField(desc='concept B')
