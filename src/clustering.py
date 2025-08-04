@@ -16,10 +16,14 @@ BATCH_SIZE = 8
 
 class ClusterExtraction(dspy.Signature):
     '''
-    Find one cluster of items from the entities list that are strictly the same entity, just phrased differently 
-    (e.g., different tenses, plural/singular, minor spelling variations, or common synonyms).
-    Do NOT cluster items that are related but not exactly the same (e.g., do not cluster "linear ODEs" with "ODEs", or "2nd order ODEs" with "ODEs").
-    Return the cluster members as a list of entities.
+    Find one cluster of items from the entities list that are exactly the same entity, just phrased
+    with different word order, spelling or grammatical form.
+    Do not cluster items that are related, broader, narrower, or have different modifiers, even if they are similar in meaning.
+    
+    GOOD EXAMPLE: cluster "margin of profit" and "profit margin"
+
+    BAD EXAMPLE: cluster 'pixel by pixel metric' and 'objective image quality metric': whie they are highly related, they do not refer to the same entity.
+
     If no cluster is found, return an EMPTY list.
     '''
     entity_list: List[str] = dspy.InputField(desc='list of entities from which to find a cluster')
@@ -28,9 +32,14 @@ class ClusterExtraction(dspy.Signature):
 class ClusterValidation(dspy.Signature):
     '''
     Validate if these items belong in the same cluster.
-    A cluster should contain items that are the strictly the same entity, just phrased differently (e.g., different tenses, plural/singular, minor spelling variations, or common synonyms).
-    Do NOT cluster items that are related but not exactly the same (e.g., do not cluster "linear ODEs" with "ODEs", or "2nd order ODEs" with "ODEs").
-    Return the validated cluster as a list of entities, if no entities can be validated to be grouped together, return an EMPTY list.
+    A cluster should contain items that are the strictly the same entity, just phrased differently (e.g., different tenses, plural/singular, different word order).
+    Do not cluster items that are related, broader, narrower, or have different modifiers, even if they are similar in meaning.
+    
+    GOOD EXAMPLE: cluster "margin of profit" and "profit margin"
+
+    BAD EXAMPLE: cluster 'pixel by pixel metric' and 'objective image quality metric': whie they are highly related, they do not refer to the same entity.
+
+    If no cluster is found, return an EMPTY list.
     '''
     cluster: List[str] = dspy.InputField(desc='original cluster to be validated')
     validated_cluster: List[str] = dspy.OutputField(desc='validated cluster')
