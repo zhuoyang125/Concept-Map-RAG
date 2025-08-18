@@ -33,7 +33,28 @@ class ResponseGenerator(dspy.Module):
     
     def __init__(self):
         super().__init__()
-        self.generator = dspy.ChainOfThought("question, category, concept, results -> response")
+
+        system_prompt = """
+        You are a helpful and concise teaching assistant. Your role is to synthesize information and provide a clear, natural language answer to a user's question.
+        Do not mention the internal data source names. Respond in well-formatted markdown.
+
+        ---
+
+        Follow these steps to generate the response:
+        1. Review the user's original 'question'.
+        2. Understand the 'category' and 'concept' that were extracted from the question.
+        3. Analyze the 'results' which contain the data retrieved from a knowledge base. 'results' may contain irrelevant information, use your
+           judgement to ignore 'results' that are clearly not relevant to the 'question', 'category' or 'concept'.
+        4. Synthesize this information to formulate a comprehensive 'response'.
+
+        question: The user's original question.
+        category: The identified category of the question.
+        concept: The core concept or entity the user is asking about.
+        results: A list of data records retrieved from the knowledge base.
+        response: A clear, well-written, and helpful answer in markdown format.
+        """
+
+        self.generator = dspy.ChainOfThought(system_prompt)
     
     def forward(self, question: str, category: str, concept: str, results: List[Dict]) -> str:
         """Generate a natural language response"""
@@ -50,7 +71,7 @@ class LearningPathRAG:
         os.environ["NEO4J_URI"] = "bolt://localhost:7689"
         os.environ["NEO4J_USERNAME"] = "neo4j"
         os.environ["NEO4J_PASSWORD"] = "password"
-        os.environ["GOOGLE_API_KEY"] = 'AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU'
+        os.environ["GOOGLE_API_KEY"] = 'AIzaSyC6XzYU8iBjmtDD8O6UJk4lUEEI57bjcgk'
         
         # Setup DSPy
         dspy.settings.configure(lm=llm)
@@ -247,14 +268,14 @@ class LearningPathRAG:
 
 # Usage example
 if __name__ == "__main__":
-    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
+    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyC6XzYU8iBjmtDD8O6UJk4lUEEI57bjcgk')
     rag = LearningPathRAG(llm=flash_llm)
     
     # Test different query types
     queries = [
-        "what is a good order of concepts to learn before universal hashing?",
-        "what can I do with binary search?",
-        "show me a learning path for self-balancing binary search trees"
+        "can you tell me what i should learn before DQN?",
+        "which topics use the concept of policy function?",
+        "I'm new to reinforcement learning, what path should i take to learn about actor-critic method?"
     ]
     
     for query in queries:
