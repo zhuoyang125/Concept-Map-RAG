@@ -18,7 +18,7 @@ class QueryClassifier(dspy.Module):
         return self.classifier(question=question).category
 
 class ConceptExtractor(dspy.Module):
-    """DSPy module for extracting concepts from questions"""
+    """DSPy module for extracting the main concept from the query"""
     
     def __init__(self):
         super().__init__()
@@ -71,7 +71,6 @@ class LearningPathRAG:
         os.environ["NEO4J_URI"] = "bolt://localhost:7689"
         os.environ["NEO4J_USERNAME"] = "neo4j"
         os.environ["NEO4J_PASSWORD"] = "password"
-        os.environ["GOOGLE_API_KEY"] = 'AIzaSyC6XzYU8iBjmtDD8O6UJk4lUEEI57bjcgk'
         
         # Setup DSPy
         dspy.settings.configure(lm=llm)
@@ -84,37 +83,35 @@ class LearningPathRAG:
         """Setup predefined, tested Cypher query templates"""
         self.query_templates = {
             'prerequisites': {
-                'pattern': r'(prerequisite|before|learn.*before|what.*need.*learn.*before)',
-                'query': """
-                MATCH path = (prereq:Entity)-[:PREREQUISITE_OF*]->(target:Entity {id: $concept})
-                WITH prereq, length(path) as depth
-                RETURN DISTINCT prereq.id as concept, depth
-                ORDER BY depth DESC
-                """
-            },
-            'applications': {
-                'pattern': r'(application|use.*for|what.*can.*do.*with|where.*used)',
-                'query': """
-                MATCH (source:Entity {id: $concept})-[:PREREQUISITE_OF*]->(application:Entity)
-                RETURN DISTINCT application.id as application
-                """
-            },
-            'learning_path': {
-                'pattern': r'(learning path|order.*learn|sequence|curriculum|syllabus)',
-                'query': """
-                MATCH path = (start:Entity)-[:PREREQUISITE_OF*]->(end:Entity)
-                WITH start, end, length(path) as depth
-                RETURN DISTINCT start.id as concept, depth
-                ORDER BY depth ASC
-                """
-            },
-            'related_concepts': {
-                'pattern': r'(related|similar|connected|associated)',
-                'query': """
-                MATCH (concept:Entity {id: $concept})-[:PREREQUISITE_OF]-(related:Entity)
-                RETURN DISTINCT related.id as related_concept
-                """
-            },
+            'pattern': r'(prerequisite|before|learn.*before|what.*need.*learn.*before)',
+            'query': """
+            MATCH (prereq:Entity)-[:PREREQUISITE_OF]->(target:Entity {id: $concept})
+            RETURN DISTINCT prereq.id as concept
+            """
+        },
+        'applications': {
+            'pattern': r'(application|use.*for|what.*can.*do.*with|where.*used)',
+            'query': """
+            MATCH (source:Entity {id: $concept})-[:PREREQUISITE_OF]->(parent:Entity)
+            RETURN DISTINCT parent.id as application
+            """
+        },
+        'learning_path': {
+            'pattern': r'(learning path|order.*learn|sequence|curriculum|syllabus)',
+            'query': """
+            MATCH path = (start:Entity)-[:PREREQUISITE_OF*]->(target:Entity {id: $concept})
+            WITH start, length(path) as depth
+            RETURN DISTINCT start.id as concept, depth
+            ORDER BY depth DESC
+            """
+        },
+        'related_concepts': {
+            'pattern': r'(related|similar|connected|associated)',
+            'query': """
+            MATCH (concept:Entity {id: $concept})-[:PREREQUISITE_OF]-(related:Entity)
+            RETURN DISTINCT related.id as related_concept
+            """
+        },
             'concept_info': {
                 'pattern': r'(what.*is|explain|describe|tell.*about)',
                 'query': """
@@ -134,10 +131,10 @@ class LearningPathRAG:
             category = OutputField(desc="One of: prerequisites, applications, learning_path, related_concepts, concept_info")
         
         class ConceptExtractionSignature(Signature):
-            """Signature for concept extraction"""
+            """Extract core educational topic/concept from a learning question"""
             question = InputField(desc="The user's question")
             category = InputField(desc="The classified query category")
-            concept = OutputField(desc="The main concept/topic extracted from the question")
+            concept = OutputField(desc="The specific subject, algorithm, method, or topic the user wants to learn about. Keep the phrase as it is from the query and don't paraphrase.")
         
         class ResponseGenerationSignature(Signature):
             """Signature for response generation"""
@@ -239,7 +236,7 @@ class LearningPathRAG:
         
         # Extract the main concept if needed
         concept = None
-        if category in ['prerequisites', 'applications', 'related_concepts', 'concept_info']:
+        if category in ['prerequisites', 'applications', 'related_concepts', 'concept_info', 'learning_path']:
             concept = self.extract_concept(question, category)
         
         # Get the appropriate query template
@@ -268,14 +265,14 @@ class LearningPathRAG:
 
 # Usage example
 if __name__ == "__main__":
-    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyC6XzYU8iBjmtDD8O6UJk4lUEEI57bjcgk')
-    rag = LearningPathRAG(llm=flash_llm)
+    llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyC6XzYU8iBjmtDD8O6UJk4lUEEI57bjcgk')
+    rag = LearningPathRAG(llm=llm)
     
     # Test different query types
     queries = [
-        "can you tell me what i should learn before DQN?",
-        "which topics use the concept of policy function?",
-        "I'm new to reinforcement learning, what path should i take to learn about actor-critic method?"
+        "can you tell me what i should learn before the actor-critic method?",
+        "give me a step-by-step plan towards learning about DQN?",
+        "which topics use the concept of state space?",
     ]
     
     for query in queries:
