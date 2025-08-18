@@ -52,7 +52,7 @@ def get_prerequisite_candidates(concept_list: List[str], entity_appearance: Dict
     print('num candidate pairs: ', len(candidate_pairs))
     return list(candidate_pairs)
 
-def has_prerequisite_batch(concept_pairs: List[Tuple[str, str]], batch_size: int = 8) -> List[bool]:
+def has_prerequisite_batch(llm: dspy.LM, concept_pairs: List[Tuple[str, str]], batch_size: int = 8) -> List[bool]:
     """
     Process concept pairs in batches.
     
@@ -77,14 +77,15 @@ def has_prerequisite_batch(concept_pairs: List[Tuple[str, str]], batch_size: int
             for pair in batch
         ])
         
-        predictor = dspy.Predict(BatchPrerequisiteExtraction)
-        result = predictor(concept_pairs=formatted_pairs)
+        with dspy.settings.context(lm=llm):
+            predictor = dspy.Predict(BatchPrerequisiteExtraction)
+            result = predictor(concept_pairs=formatted_pairs)
              
         overall_has_prerequisites.extend(result.has_prerequisites) 
     
     return overall_has_prerequisites
 
-def has_prerequisite(concept_pair: Tuple[str, str]) -> bool:
+def has_prerequisite(llm: dspy.LM, concept_pair: Tuple[str, str]) -> bool:
     '''
     Returns whether the head concept is a prerequisite of the tail concept.
     
@@ -95,7 +96,8 @@ def has_prerequisite(concept_pair: Tuple[str, str]) -> bool:
     Returns:
         boolean on whether concept_a is a prerequisite of concept_b.
     '''
-    predictor = dspy.Predict(PrerequisiteExtraction)
-    result = predictor(concept_a=concept_pair[0], concept_b=concept_pair[1])
+    with dspy.settings.context(lm=llm):
+        predictor = dspy.Predict(PrerequisiteExtraction)
+        result = predictor(concept_a=concept_pair[0], concept_b=concept_pair[1])
     return result
 

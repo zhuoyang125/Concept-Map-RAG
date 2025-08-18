@@ -163,10 +163,10 @@ if __name__ == '__main__':
     # dspy.configure(lm=llm)
 
     login(token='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')
-    # llm = dspy.LM('gemini/gemini-2.5-flash-lite', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
-    llm = dspy.LM('gemini/gemini-2.5-flash-lite-preview-06-17', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
+    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
+    flash_lite_llm = dspy.LM('gemini/gemini-2.5-flash-lite-preview-06-17', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
     # llm = dspy.LM('openai/gpt-4.1-mini', api_key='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')
-    dspy.configure(lm=llm)
+    dspy.configure(lm=flash_lite_llm)
 
     # ranker = ConceptRanker(model_name='sentence-transformers/all-MiniLM-L6-v2',
     #                        eps=0.1,
@@ -177,15 +177,19 @@ if __name__ == '__main__':
     for i, test_id in enumerate(dataloader.ids):
         print(f"Processing {i+1} / {len(dataloader.ids)}")
         # stat_entities =  extract_concepts_stat(dataloader.captions[test_id])
-        llm_entities = get_entities(dataloader.captions[test_id])
+        llm_entities = get_entities(flash_lite_llm, dataloader.captions[test_id])
         # clusters  = cluster_items(llm_entities)
         # print(filtered_entities)
         # print(dataloader.concepts[test_id])
         # combining them
         # combined_entities = set(llm_entities + stat_entities)
-        filtered_entities = filter_entities(dataloader.captions[test_id], list(llm_entities))
-
+        filtered_entities = filter_entities(flash_lite_llm, dataloader.captions[test_id], list(llm_entities))
+        # clusters = cluster_items(filtered_entities)
         predicted_concepts[test_id] = filtered_entities
+
+        # print(clusters)
+        # dataloader.evaluate_concepts([test_id], {test_id: [cluster.representative for cluster in clusters]}, use_fuzzy=True)
+
         # selected_entities = results['selected_concepts']
         # main_topic = get_main_topic(dataloader.captions[test_id])
         # is_relevant = analyse_entity_relevance(main_topic, entities)
