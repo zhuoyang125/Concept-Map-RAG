@@ -86,17 +86,16 @@ class LearningPathRAG:
             'prerequisites': {
                 'pattern': r'(prerequisite|before|learn.*before|what.*need.*learn.*before)',
                 'query': """
-                MATCH path = (prereq:Entity)-[:PREREQUISITE_OF*]->(target:Entity {id: $concept})
+                MATCH path = (prereq:Entity)-[:PREREQUISITE_OF]->(target:Entity {id: $concept})
                 WITH prereq, length(path) as depth
-                RETURN DISTINCT prereq.id as concept, depth
-                ORDER BY depth DESC
+                RETURN DISTINCT prereq.id as concept
                 """
             },
             'applications': {
                 'pattern': r'(application|use.*for|what.*can.*do.*with|where.*used)',
                 'query': """
                 MATCH (source:Entity {id: $concept})-[:PREREQUISITE_OF*]->(application:Entity)
-                RETURN DISTINCT application.id as application
+                RETURN DISTINCT application.id as concept
                 """
             },
             'learning_path': {
@@ -112,7 +111,7 @@ class LearningPathRAG:
                 'pattern': r'(related|similar|connected|associated)',
                 'query': """
                 MATCH (concept:Entity {id: $concept})-[:PREREQUISITE_OF]-(related:Entity)
-                RETURN DISTINCT related.id as related_concept
+                RETURN DISTINCT related.id as concept
                 """
             },
             'concept_info': {
@@ -239,7 +238,7 @@ class LearningPathRAG:
         
         # Extract the main concept if needed
         concept = None
-        if category in ['prerequisites', 'applications', 'related_concepts', 'concept_info']:
+        if category in ['prerequisites', 'applications', 'related_concepts', 'learning_path', 'concept_info']:
             concept = self.extract_concept(question, category)
         
         # Get the appropriate query template
@@ -251,6 +250,7 @@ class LearningPathRAG:
         # Execute the query
         params = {'concept': concept} if concept else {}
         results = self.execute_cypher_query(template, params)
+
         
         # Generate natural language response
         natural_response = self.generate_response(question, category, concept, results)
