@@ -29,6 +29,10 @@ class PrerequisiteExtraction(dspy.Signature):
     Do not consider cases where concept A is only helpful or related in practice—only
     answer "yes" if concept B truly depends on the knowledge of concept A at a conceptual level.
     Provide an explanation for your prediction.
+
+    Examples:
+    1. concept A: Python, concept B: Machine Learning -> Answer: No (can learn machine learning in other languages)
+    2. concept A: Probability, concept B: Bayes' Rule -> Answer: Yes (Bayes' Rule requires probability concepts like conditional probability)
     '''
     concept_a: str = dspy.InputField(desc='concept A')
     concept_b: str = dspy.InputField(desc='concept B')
