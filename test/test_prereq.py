@@ -75,7 +75,7 @@ if __name__ == '__main__':
             )
 
     login(token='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')
-    llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
+    llm = dspy.LM('gemini/gemini-2.5-pro', api_key='AIzaSyC6XzYU8iBjmtDD8O6UJk4lUEEI57bjcgk')
     # llm = dspy.LM('gemini/gemini-2.5-flash-lite-preview-06-17', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
     # llm = dspy.LM('openai/gpt-4.1-mini', api_key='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')
     dspy.configure(lm=llm)
@@ -83,7 +83,7 @@ if __name__ == '__main__':
     preds = []
     for i, concept_pair in enumerate(list(dataloader.is_prereq.keys())):
         print(f'processing {i+1} / {len(list(dataloader.is_prereq.keys()))}')
-        result = has_prerequisite(concept_pair)
+        result = has_prerequisite(llm, concept_pair)
         if result.is_prereq:
             preds.append(concept_pair)
 
