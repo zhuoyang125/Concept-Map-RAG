@@ -51,6 +51,34 @@ class ContextRelevanceChecker(dspy.Signature):
     question: str = dspy.InputField(desc='question that may be answered by the list of concepts provided.')
     relevant_concepts: List[str] = dspy.OutputField(desc='List of concepts from the given input concepts that are useful and relevant in answering the question.')
 
+class ProgressionAssessor(dspy.Signature):
+    '''
+    System/Role:
+    You are an expert instructional designer. Evaluate the learning path’s Progression towards the given target concept: the logical sequencing of topics,
+    prerequisite coverage, incremental difficulty, and scaffolding toward the stated goal. Be strict, specific, and evidence-based.
+
+    Evaluation Criteria:
+    Define and rate "Progression" using these dimensions:
+    - Prerequisite Alignment: Are foundational skills covered before advanced topics?
+    - Conceptual Coherence: Do steps build conceptually and reduce cognitive load?
+    - Difficulty Ramp: Is there a clear, gradual increase in complexity and independence?
+    - Skill Transfer: Do later steps reuse and extend earlier skills toward the goal?
+
+    Scale:
+    Use a 1–5 Likert rating for overall Progression, where:
+    1 = Very poor (disjointed ordering; missing prerequisites; abrupt jumps)
+    2 = Poor (some ordering but key gaps; weak scaffolding)
+    3 = Adequate (mostly logical with minor gaps or uneven pacing)
+    4 = Good (clear scaffolding; minor issues only)
+    5 = Excellent (exemplary sequencing, scaffolding, and evidence of skill consolidation)
+    
+    Provide a brief explanation for your score.
+    '''
+    learning_path: str = dspy.InputField(desc='learning path')
+    target_concept: str = dspy.InputField(desc='target concept to learn')
+    score: int = dspy.OutputField(desc='rating of the learning path progression')
+    explanation: str = dspy.OutputField(desc='brief explanation of the rating')
+
 class RagGenerationTester:
     def __init__(self, question: str, answer: str, context: List, lm: dspy.LM):
         self.llm = lm
@@ -120,47 +148,60 @@ class RagGenerationTester:
 
             except Exception as e:
                 return 0.0
+    
+    def progression_score(self, target_concept: str) -> int:
+        with dspy.settings.context(lm=self.llm):
+            try: 
+                progression_assessor = dspy.Predict(ProgressionAssessor)
+                progression_results = progression_assessor(learning_path=self.answer, target_concept=target_concept)
+                print(progression_results.explanation)
+                return progression_results.score
+            except Exception as e:
+                print(e)
+                return 0.0
             
 if __name__ == '__main__':
     
-    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyC6XzYU8iBjmtDD8O6UJk4lUEEI57bjcgk')
-    pro_llm = dspy.LM('gemini/gemini-2.5-pro', api_key='AIzaSyC6XzYU8iBjmtDD8O6UJk4lUEEI57bjcgk', max_tokens=8000)
+    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyC6XzYU8iBjmtDD8O6UJk4lUEEI57bjcgk', max_tokens=8000)
+    pro_llm = dspy.LM('gemini/gemini-2.5-pro', api_key='AIzaSyC6XzYU8iBjmtDD8O6UJk4lUEEI57bjcgk', max_tokens=8000, temperature=0.7)
     rag = LearningPathRAG(llm=flash_llm)
 
 
     queries = [
         # Prerequisites
-        "What are the prerequisites for temporal difference learning?",
-        "What concepts should I learn before the actor-critic method?",
-        "What are the prerequisites for DQN?",
-        "What concepts are needed to understand the TD error?",
-        "What are the foundational ideas behind a policy network?",
-        "What should I learn before stochastic gradient ascent?",
-
-        # Applications
-        "What are some applications of the state-value function?",
-        "Which methods use random variables?",
-        "What can I learn after learning about reward system?",
-        "What are some direct applications of temporal difference learning?",
-        "Which concepts use the concept of an agent?",
-
-        # Related Concepts
-        "What concepts are related to a critic?",
-        "What are some topics related to a neural network?",
-        "What concepts are associated with a state?",
-        "What are some concepts related to a deterministic policy?",
-        "What ideas are connected to a policy function?",
-
+        # "What are the prerequisites for temporal difference learning?",
+        # "What concepts should I learn before the actor-critic method?",
+        # "What are the prerequisites for DQN?",
+        # "What concepts are needed to understand the TD error?",
+        # "What are the foundational ideas behind a policy network?",
+        # "What should I learn before stochastic gradient ascent?",
+        #
+        # # Applications
+        # "What are some applications of the state-value function?",
+        # "Which methods use random variables?",
+        # "What can I learn after learning about reward system?",
+        # "What are some direct applications of temporal difference learning?",
+        # "Which concepts use the concept of an agent?",
+        #
+        # # Related Concepts
+        # "What concepts are related to a critic?",
+        # "What are some topics related to a neural network?",
+        # "What concepts are associated with a state?",
+        # "What are some concepts related to a deterministic policy?",
+        # "What ideas are connected to a policy function?",
+        #
         # Learning Paths
         "What topics are on the learning path for policy-based methods?",
         "What is the learning path to understand DQN?",
         "What topics are on the learning path for the actor-critic method?",
         "What is the learning path to understand the optimal action-value function?",
         "What topics are on the learning path for the policy gradient?",
+        "Give me a full comprehensive plan to learn neural network.",
+        "I want a guide to learn temporal difference learning from the beginning."
     ]
 
-    f_rag_sum, a_rag_sum, c_rag_sum = 0.0, 0.0, 0.0
-    f_vanilla_sum, a_vanilla_sum = 0.0, 0.0 
+    f_rag_sum, a_rag_sum, progression_rag_sum = 0.0, 0.0, 0.0
+    f_vanilla_sum, a_vanilla_sum, progression_vanilla_sum = 0.0, 0.0, 0.0
 
     for i, query in enumerate(queries):
         response = rag.query(query)
@@ -176,31 +217,38 @@ if __name__ == '__main__':
                 context=response['results'],
                 lm=pro_llm
                 )
+        # print(response['natural_response'])
+        # print(flash_llm(query))
         rag_faithfulness_score = rag_tester.faithfulness_score()
         rag_answer_relevance = rag_tester.answer_relevance_score()
+        rag_progression = rag_tester.progression_score(response['concept'])
         # rag_context_relevance = rag_tester.context_relevance_score()
         vanilla_faithfulness_score = vanilla_tester.faithfulness_score()
         vanilla_answer_relevance = vanilla_tester.answer_relevance_score()
+        vanilla_progression = vanilla_tester.progression_score(response['concept'])
         print('RAG')
-        print(rag_faithfulness_score, rag_answer_relevance)
+        print(rag_faithfulness_score, rag_answer_relevance, rag_progression)
         print('Vanilla')
-        print(vanilla_faithfulness_score, vanilla_answer_relevance)
+        print(vanilla_faithfulness_score, vanilla_answer_relevance, vanilla_progression)
         print('=' * 20)
         f_rag_sum += rag_faithfulness_score
         a_rag_sum += rag_answer_relevance
+        progression_rag_sum += rag_progression
         # c_rag_sum += rag_context_relevance
         f_vanilla_sum += vanilla_faithfulness_score
         a_vanilla_sum += vanilla_answer_relevance
+        progression_vanilla_sum += vanilla_progression
 
     # compute averages
     f_rag_avg = f_rag_sum / len(queries)
     a_rag_avg = a_rag_sum / len(queries)
-    # c_rag_avg = c_rag_sum / len(queries)
-    print(f"Average faithfulness: {f_rag_avg}, Average answer relevance: {a_rag_avg}")
+    progression_rag_avg = progression_rag_sum / len(queries)
 
     f_vanilla_avg = f_vanilla_sum / len(queries)
     a_vanilla_avg = a_vanilla_sum / len(queries)
-    print(f"Average faithfulness: {f_vanilla_avg}, Average answer relevance: {a_vanilla_avg}")
+    progression_vanilla_avg = progression_vanilla_sum / len(queries)
+    print(f"Average faithfulness: {f_rag_avg}, Average answer relevance: {a_rag_avg}, Average progression: {progression_rag_avg}")
+    print(f"Average faithfulness: {f_vanilla_avg}, Average answer relevance: {a_vanilla_avg}, Average progression: {progression_vanilla_avg}")
 
 
 
