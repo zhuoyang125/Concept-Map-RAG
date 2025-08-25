@@ -37,7 +37,8 @@ class ResponseGenerator(dspy.Module):
         system_prompt = """
         You are a helpful and concise teaching assistant. Your role is to synthesize information and provide a clear, natural language answer to a user's question.
         Do not mention the internal data source names. Respond in well-formatted markdown.
-
+        **Note: for 'category' of learning path, 'results' provides a list of prerequisite nodes each of which has a 'depth_from_target' attribute. 
+        'depth_from_target' here refers to the number of hops from the 'concept', where the more hops means that concept is more fundamental.
         ---
 
         Follow these steps to generate the response:
@@ -101,10 +102,10 @@ class LearningPathRAG:
             'learning_path': {
                 'pattern': r'(learning path|order.*learn|sequence|curriculum|syllabus)',
                 'query': """
-                MATCH path = (start:Entity)-[:PREREQUISITE_OF*]->(end:Entity)
-                WITH start, end, length(path) as depth
-                RETURN DISTINCT start.id as concept, depth
-                ORDER BY depth ASC
+                MATCH path = (prereq:Entity)-[:PREREQUISITE_OF*]->(target:Entity {id: $concept})
+                WITH prereq, max(length(path)) AS depth_from_target
+                RETURN prereq.id AS concept, depth_from_target
+                ORDER BY depth_from_target DESC, concept ASC
                 """
             },
             'related_concepts': {
@@ -268,13 +269,11 @@ class LearningPathRAG:
 
 # Usage example
 if __name__ == "__main__":
-    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyC6XzYU8iBjmtDD8O6UJk4lUEEI57bjcgk')
+    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU')
     rag = LearningPathRAG(llm=flash_llm)
     
     # Test different query types
     queries = [
-        "can you tell me what i should learn before DQN?",
-        "which topics use the concept of policy function?",
         "I'm new to reinforcement learning, what path should i take to learn about actor-critic method?"
     ]
     
