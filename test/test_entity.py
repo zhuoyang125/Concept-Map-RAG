@@ -11,7 +11,7 @@ from datasets import load_dataset
 from collections import defaultdict
 from sklearn.metrics import precision_score, recall_score, f1_score
 from thefuzz import fuzz
-from src import DspyLM, ConceptRanker, get_entities, filter_entities, extract_concepts_stat, cluster_items
+from src import DspyLM, ConceptRanker, get_entities, filter_entities, refine_entities, extract_concepts_stat, cluster_items
 
 class TestDataLoader:
     def __init__(self, dataset_name='inspec'):
@@ -35,8 +35,8 @@ class TestDataLoader:
                 self.ids.append(idx)
         elif dataset_name == 'semeval2017':
             ds = load_dataset("Supraj/SemEval2017")
-            train_ds = ds['train']
-            for row in train_ds:
+            test_ds = ds['test']
+            for row in test_ds:
                 idx = row['id']
                 caption = row['paragraph']
                 concepts = row['keyphrases']
@@ -163,10 +163,12 @@ if __name__ == '__main__':
     # dspy.configure(lm=llm)
 
     login(token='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')
-    # llm = dspy.LM('gemini/gemini-2.5-flash-lite', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
-    llm = dspy.LM('gemini/gemini-2.5-flash-lite-preview-06-17', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
+    llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU')
+    # llm = dspy.LM('gemini/gemini-2.5-flash-lite-preview-06-17', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
     # llm = dspy.LM('openai/gpt-4.1-mini', api_key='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')
     dspy.configure(lm=llm)
+    ratios = []
+
 
     # ranker = ConceptRanker(model_name='sentence-transformers/all-MiniLM-L6-v2',
     #                        eps=0.1,
@@ -176,16 +178,21 @@ if __name__ == '__main__':
     predicted_concepts = {}
     for i, test_id in enumerate(dataloader.ids):
         print(f"Processing {i+1} / {len(dataloader.ids)}")
-        # stat_entities =  extract_concepts_stat(dataloader.captions[test_id])
-        llm_entities = get_entities(dataloader.captions[test_id])
+        stat_entities =  extract_concepts_stat(dataloader.captions[test_id])
+        #print(stat_entities)
+        # llm_entities = get_entities(dataloader.captions[test_id])
         # clusters  = cluster_items(llm_entities)
         # print(filtered_entities)
         # print(dataloader.concepts[test_id])
         # combining them
         # combined_entities = set(llm_entities + stat_entities)
-        filtered_entities = filter_entities(dataloader.captions[test_id], list(llm_entities))
+        refined_entities = refine_entities(dataloader.captions[test_id], list(stat_entities))
+        print(refined_entities)
 
-        predicted_concepts[test_id] = filtered_entities
+        if refined_entities:
+            predicted_concepts[test_id] = refined_entities
+        else:
+            predicted_concepts[test_id] = []
         # selected_entities = results['selected_concepts']
         # main_topic = get_main_topic(dataloader.captions[test_id])
         # is_relevant = analyse_entity_relevance(main_topic, entities)
