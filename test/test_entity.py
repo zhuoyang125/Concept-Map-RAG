@@ -186,6 +186,7 @@ if __name__ == '__main__':
         # print(dataloader.concepts[test_id])
         # combining them
         # combined_entities = set(llm_entities + stat_entities)
+
         refined_entities = refine_entities(dataloader.captions[test_id], list(stat_entities))
         print(refined_entities)
 
@@ -193,6 +194,7 @@ if __name__ == '__main__':
             predicted_concepts[test_id] = refined_entities
         else:
             predicted_concepts[test_id] = []
+
         # selected_entities = results['selected_concepts']
         # main_topic = get_main_topic(dataloader.captions[test_id])
         # is_relevant = analyse_entity_relevance(main_topic, entities)
