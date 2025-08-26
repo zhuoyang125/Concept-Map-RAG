@@ -18,7 +18,7 @@ class QueryClassifier(dspy.Module):
         return self.classifier(question=question).category
 
 class ConceptExtractor(dspy.Module):
-    """DSPy module for extracting concepts from questions"""
+    """DSPy module for extracting the main concept from the query"""
     
     def __init__(self):
         super().__init__()
@@ -72,7 +72,6 @@ class LearningPathRAG:
         os.environ["NEO4J_URI"] = "bolt://localhost:7689"
         os.environ["NEO4J_USERNAME"] = "neo4j"
         os.environ["NEO4J_PASSWORD"] = "password"
-        os.environ["GOOGLE_API_KEY"] = 'AIzaSyC6XzYU8iBjmtDD8O6UJk4lUEEI57bjcgk'
         
         # Setup DSPy
         dspy.settings.configure(lm=llm)
@@ -134,10 +133,10 @@ class LearningPathRAG:
             category = OutputField(desc="One of: prerequisites, applications, learning_path, related_concepts, concept_info")
         
         class ConceptExtractionSignature(Signature):
-            """Signature for concept extraction"""
+            """Extract core educational topic/concept from a learning question"""
             question = InputField(desc="The user's question")
             category = InputField(desc="The classified query category")
-            concept = OutputField(desc="The main concept/topic extracted from the question")
+            concept = OutputField(desc="The specific subject, algorithm, method, or topic the user wants to learn about. Keep the phrase as it is from the query and don't paraphrase.")
         
         class ResponseGenerationSignature(Signature):
             """Signature for response generation"""

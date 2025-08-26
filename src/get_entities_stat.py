@@ -4,6 +4,7 @@ from datasets import load_dataset
 from sentence_transformers import SentenceTransformer
 from collections import Counter, defaultdict
 from sklearn.metrics.pairwise import cosine_similarity
+from sklearn.model_selection import KFold
 import numpy as np
 import math
 
@@ -211,7 +212,50 @@ def remove_redundant_phrases(phrases_scores):
             selected.append((phrase, score))
     return selected
 
-def extract_concepts_stat(text, model_name='all-mpnet-base-v2', alpha=0.6, threshold=0.4):
+def stability_threshold(scores,
+                        candidate_thresholds=None,
+                        n_splits=10,
+                        stability_metric='std',
+                        random_state=0):
+    """
+    Evaluate stability of acceptance rates across folds for many thresholds.
+    """
+    scores = np.asarray(scores).flatten()  # Ensure 1D numpy array
+    
+    candidate_thresholds = np.asarray(candidate_thresholds)
+    
+    kf = KFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+    
+    stability_scores = []
+    acceptance_rates = np.zeros((len(candidate_thresholds), n_splits))
+    
+    for ti, t in enumerate(candidate_thresholds):
+        rates = []
+        for fi, (train_idx, test_idx) in enumerate(kf.split(scores)):
+            # Convert to numpy array and ensure proper indexing
+            test_idx = np.asarray(test_idx)
+            test_scores = scores[test_idx]
+            acceptance_rate = np.mean(test_scores >= t)
+            rates.append(acceptance_rate)
+            acceptance_rates[ti, fi] = acceptance_rate
+        
+        rates = np.array(rates)
+        if stability_metric == 'std':
+            stability = 1.0 / (1.0 + np.std(rates))
+        elif stability_metric == 'range':
+            stability = 1.0 / (1.0 + (np.max(rates) - np.min(rates)))
+        else:
+            raise ValueError("stability_metric must be 'std' or 'range'")
+        
+        stability_scores.append(stability)
+    
+    stability_scores = np.array(stability_scores)
+    best_idx = np.argmax(stability_scores)
+    best_threshold = candidate_thresholds[best_idx]
+    
+    return best_threshold
+
+def extract_concepts_stat(text, model_name='all-mpnet-base-v2', alpha=0.6, ratio_to_filter=0.5):
     # initialisation
     model = SentenceTransformer(model_name)
     nlp = spacy.load("en_core_web_sm")
@@ -236,8 +280,8 @@ def extract_concepts_stat(text, model_name='all-mpnet-base-v2', alpha=0.6, thres
 
     # Remove redundant phrases
     filtered_sorted_candidates = remove_redundant_phrases(sorted_candidates)
-
-    return [candidate for candidate, score in filtered_sorted_candidates if score >= threshold]
+    num_to_keep = int(ratio_to_filter * len(filtered_sorted_candidates))
+    return [candidate for candidate, score in filtered_sorted_candidates[:num_to_keep]]
 
 
 def load_or_compute_wiki_centroid(model, cache_path='wiki_centroid.npy', n_articles=5000):
