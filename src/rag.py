@@ -37,7 +37,8 @@ class ResponseGenerator(dspy.Module):
         system_prompt = """
         You are a helpful and concise teaching assistant. Your role is to synthesize information and provide a clear, natural language answer to a user's question.
         Do not mention the internal data source names. Respond in well-formatted markdown.
-
+        **Note: for 'category' of learning path, 'results' provides a list of prerequisite nodes each of which has a 'depth_from_target' attribute. 
+        'depth_from_target' here refers to the number of hops from the 'concept', where the more hops means that concept is more fundamental.
         ---
 
         Follow these steps to generate the response:
@@ -83,35 +84,36 @@ class LearningPathRAG:
         """Setup predefined, tested Cypher query templates"""
         self.query_templates = {
             'prerequisites': {
-            'pattern': r'(prerequisite|before|learn.*before|what.*need.*learn.*before)',
-            'query': """
-            MATCH (prereq:Entity)-[:PREREQUISITE_OF]->(target:Entity {id: $concept})
-            RETURN DISTINCT prereq.id as concept
-            """
-        },
-        'applications': {
-            'pattern': r'(application|use.*for|what.*can.*do.*with|where.*used)',
-            'query': """
-            MATCH (source:Entity {id: $concept})-[:PREREQUISITE_OF]->(parent:Entity)
-            RETURN DISTINCT parent.id as application
-            """
-        },
-        'learning_path': {
-            'pattern': r'(learning path|order.*learn|sequence|curriculum|syllabus)',
-            'query': """
-            MATCH path = (start:Entity)-[:PREREQUISITE_OF*]->(target:Entity {id: $concept})
-            WITH start, length(path) as depth
-            RETURN DISTINCT start.id as concept, depth
-            ORDER BY depth DESC
-            """
-        },
-        'related_concepts': {
-            'pattern': r'(related|similar|connected|associated)',
-            'query': """
-            MATCH (concept:Entity {id: $concept})-[:PREREQUISITE_OF]-(related:Entity)
-            RETURN DISTINCT related.id as related_concept
-            """
-        },
+                'pattern': r'(prerequisite|before|learn.*before|what.*need.*learn.*before)',
+                'query': """
+                MATCH path = (prereq:Entity)-[:PREREQUISITE_OF]->(target:Entity {id: $concept})
+                WITH prereq, length(path) as depth
+                RETURN DISTINCT prereq.id as concept
+                """
+            },
+            'applications': {
+                'pattern': r'(application|use.*for|what.*can.*do.*with|where.*used)',
+                'query': """
+                MATCH (source:Entity {id: $concept})-[:PREREQUISITE_OF*]->(application:Entity)
+                RETURN DISTINCT application.id as concept
+                """
+            },
+            'learning_path': {
+                'pattern': r'(learning path|order.*learn|sequence|curriculum|syllabus)',
+                'query': """
+                MATCH path = (prereq:Entity)-[:PREREQUISITE_OF*]->(target:Entity {id: $concept})
+                WITH prereq, max(length(path)) AS depth_from_target
+                RETURN prereq.id AS concept, depth_from_target
+                ORDER BY depth_from_target DESC, concept ASC
+                """
+            },
+            'related_concepts': {
+                'pattern': r'(related|similar|connected|associated)',
+                'query': """
+                MATCH (concept:Entity {id: $concept})-[:PREREQUISITE_OF]-(related:Entity)
+                RETURN DISTINCT related.id as concept
+                """
+            },
             'concept_info': {
                 'pattern': r'(what.*is|explain|describe|tell.*about)',
                 'query': """
@@ -236,7 +238,7 @@ class LearningPathRAG:
         
         # Extract the main concept if needed
         concept = None
-        if category in ['prerequisites', 'applications', 'related_concepts', 'concept_info', 'learning_path']:
+        if category in ['prerequisites', 'applications', 'related_concepts', 'learning_path', 'concept_info']:
             concept = self.extract_concept(question, category)
         
         # Get the appropriate query template
@@ -248,6 +250,7 @@ class LearningPathRAG:
         # Execute the query
         params = {'concept': concept} if concept else {}
         results = self.execute_cypher_query(template, params)
+
         
         # Generate natural language response
         natural_response = self.generate_response(question, category, concept, results)
@@ -265,14 +268,12 @@ class LearningPathRAG:
 
 # Usage example
 if __name__ == "__main__":
-    llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyC6XzYU8iBjmtDD8O6UJk4lUEEI57bjcgk')
-    rag = LearningPathRAG(llm=llm)
+    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU')
+    rag = LearningPathRAG(llm=flash_llm)
     
     # Test different query types
     queries = [
-        "can you tell me what i should learn before the actor-critic method?",
-        "give me a step-by-step plan towards learning about DQN?",
-        "which topics use the concept of state space?",
+        "I'm new to reinforcement learning, what path should i take to learn about actor-critic method?"
     ]
     
     for query in queries:
