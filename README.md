@@ -98,6 +98,7 @@ response = rag.query("What should I learn after conditional probability?")
 ```
 
 **Run as standalone modules**
+
 Another way is to run the individual modules directly. However, RAG queries have to be defined at runtime.
 
 ```bash
