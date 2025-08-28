@@ -9,6 +9,11 @@ from typing import List, Tuple, Dict
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
 from src import get_entities, has_prerequisite
 from sklearn.model_selection import StratifiedKFold
+from dotenv import load_dotenv
+
+load_dotenv()
+gemini_api_key = os.getenv("GEMINI_API_KEY")
+huggingface_api_key = os.getenv("HUGGING_FACE_API_KEY")
 
 class TestDataLoader:
     def __init__(self, data_dir: str, domain: str ='CS'):
@@ -46,10 +51,8 @@ if __name__ == '__main__':
             domain='CS'
             )
 
-    login(token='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')
-    llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU')
-    # llm = dspy.LM('gemini/gemini-2.5-flash-lite-preview-06-17', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
-    # llm = dspy.LM('openai/gpt-4.1-mini', api_key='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')
+    login(token=huggingface_api_key)
+    llm = dspy.LM('gemini/gemini-2.5-flash', api_key=gemini_api_key)
     dspy.configure(lm=llm)
 
     # implement 5-fold cross validation

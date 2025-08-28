@@ -3,6 +3,10 @@ from typing import Dict, List, Tuple, Optional
 from langchain_neo4j import Neo4jGraph
 import dspy
 from dspy import Signature, InputField, OutputField
+from dotenv import load_dotenv
+
+load_dotenv()
+gemini_api_key = os.getenv("GEMINI_API_KEY")
 
 class QueryClassifier(dspy.Module):
     """DSPy module for classifying learning path queries"""
@@ -252,12 +256,12 @@ class LearningPathRAG:
         return response
 
 if __name__ == "__main__":
-    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU')
+    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key=gemini_api_key)
     rag = LearningPathRAG(llm=flash_llm)
     
     # Test different query types
     queries = [
-       'learning path for  Maclaurin series' 
+       'What is a good learning path for learning complex numbers.'
     ]
     
     for query in queries:

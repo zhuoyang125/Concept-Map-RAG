@@ -8,6 +8,11 @@ from sklearn.metrics import precision_score, recall_score, f1_score
 from thefuzz import fuzz
 from enum import Enum
 from src import get_entities, filter_entities, refine_entities, extract_concepts_stat
+from dotenv import load_dotenv
+
+load_dotenv()
+gemini_api_key = os.getenv("GEMINI_API_KEY")
+huggingface_api_key = os.getenv("HUGGING_FACE_API_KEY")
 
 class TestDataLoader:
     def __init__(self, dataset_name='inspec'):
@@ -157,8 +162,8 @@ if __name__ == '__main__':
     method = Method.TWO_PASS
     dataloader = TestDataLoader('inspec')
 
-    login(token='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')
-    llm = dspy.LM('gemini/gemini-2.5-flash-lite', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU')
+    login(token=huggingface_api_key)
+    llm = dspy.LM('gemini/gemini-2.5-flash-lite', api_key=gemini_api_key)
     dspy.configure(lm=llm)
     ratios = []
 

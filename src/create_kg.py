@@ -7,10 +7,15 @@ from langchain_community.graphs.graph_document import GraphDocument, Node, Relat
 from typing import Set, Tuple
 from pypdf import PdfReader
 from skimage.filters import threshold_otsu
+from dotenv import load_dotenv
+
 from .get_entities_llm import get_entities, filter_entities, refine_entities
 from .get_prerequisites import get_prerequisite_candidates, has_prerequisite
 from .feature_prereq_scoring import scoring
 from .utils import get_similarity, UnionFind
+
+load_dotenv()
+gemini_api_key = os.getenv("GEMINI_API_KEY")
 
 WEIGHTS = {'sim': 0.25, 'contc': 0.35, 'ppr': 0.25, 'indeg': 0.15}
 
@@ -85,11 +90,10 @@ def create_knowledge_graph(
     candidate_concept_pairs = get_prerequisite_candidates(deduplicated_entities, entity_appearance)
 
     if prereq_method == 'llm':
-        with dspy.context(lm=prereq_llm):
-            for i, concept_pair in enumerate(candidate_concept_pairs):
-                print(f"  Processing candidate {i+1} / {len(candidate_concept_pairs)}")
-                if has_prerequisite(llm, concept_pair).is_prereq:
-                    all_relations.add(concept_pair)
+        for i, concept_pair in enumerate(candidate_concept_pairs):
+            print(f"  Processing candidate {i+1} / {len(candidate_concept_pairs)}")
+            if has_prerequisite(prereq_llm, concept_pair).is_prereq:
+                all_relations.add(concept_pair)
     elif prereq_method == 'feature':
         S = scoring(candidate_concept_pairs, WEIGHTS)
         thresh = threshold_otsu(S)
@@ -105,7 +109,7 @@ def create_knowledge_graph(
     for r in all_relations:
         subj = nodes_dict[r[0]]
         obj = nodes_dict[r[1]]
-        relationships.append(Relationship(source=subj, target=obj, type='IS_PREREQUISITE_FOR'))
+        relationships.append(Relationship(source=subj, target=obj, type='PREREQUISITE_OF'))
 
     graph_doc = GraphDocument(source=documents[0], nodes=nodes, relationships=relationships)
     graph.add_graph_documents(graph_documents=[graph_doc])
@@ -127,8 +131,8 @@ if __name__ == "__main__":
     
 
     graph_db = Neo4jGraph(refresh_schema=False)
-    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU')
-    flash_lite_llm = dspy.LM('gemini/gemini-2.5-flash-lite', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU')
+    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key=gemini_api_key)
+    flash_lite_llm = dspy.LM('gemini/gemini-2.5-flash-lite', api_key=gemini_api_key)
     dspy.configure(lm=flash_llm)
 
     # Call the main function with arguments from the command line

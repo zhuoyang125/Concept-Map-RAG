@@ -6,6 +6,10 @@ from src import LearningPathRAG
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 import matplotlib.pyplot as plt
 import seaborn as sns
+from dotenv import load_dotenv
+
+load_dotenv()
+gemini_api_key = os.getenv("GEMINI_API_KEY")
 
 def check_words_match(true_labels, pred_labels):
     if len(true_labels) != len(pred_labels):
@@ -20,7 +24,7 @@ if __name__ == '__main__':
     test_data_pth = './dataset/retrieval_test.json'
     with open(test_data_pth, 'r') as f:
         retrieval_dataset = json.load(f)
-    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU', max_tokens=8000)
+    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key=gemini_api_key, max_tokens=8000)
     rag = LearningPathRAG(llm=flash_llm) 
 
     labels = [

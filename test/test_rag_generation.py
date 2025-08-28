@@ -3,6 +3,11 @@ import dspy
 from typing import List
 from sklearn.metrics.pairwise import cosine_similarity
 from src import LearningPathRAG
+from dotenv import load_dotenv
+
+load_dotenv()
+gemini_api_key = os.getenv("GEMINI_API_KEY")
+openai_api_key = os.getenv("OPENAI_API_KEY")
 
 class FaithfulnessStatements(dspy.Signature):
     '''
@@ -111,7 +116,8 @@ class RagGenerationTester:
     def answer_relevance_score(self, n: int = 5) -> float:
         # print('Answer relevance check')
         emb_model = dspy.Embedder(model='text-embedding-ada-002',
-                                api_key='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')
+                                  api_key=openai_api_key
+                                  )
         generated_questions = []
         with dspy.settings.context(lm=self.llm):
             # print('Generating likely questions..')
@@ -163,8 +169,8 @@ class RagGenerationTester:
             
 if __name__ == '__main__':
     
-    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU', max_tokens=8000)
-    pro_llm = dspy.LM('gemini/gemini-2.5-pro', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU', max_tokens=8000, temperature=0.7)
+    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key=gemini_api_key, max_tokens=8000)
+    pro_llm = dspy.LM('gemini/gemini-2.5-pro', api_key=gemini_api_key, max_tokens=8000, temperature=0.7)
     rag = LearningPathRAG(llm=flash_llm)
 
     queries = [
