@@ -1,113 +1,143 @@
 import os
 import argparse
-import getpass
-import pickle
 import dspy
-import warnings
 from langchain_neo4j import Neo4jGraph
 from langchain_core.documents import Document
 from langchain_community.graphs.graph_document import GraphDocument, Node, Relationship
 from typing import Set, Tuple
 from pypdf import PdfReader
-from .get_entities_llm import get_entities, filter_entities
+from skimage.filters import threshold_otsu
+from .get_entities_llm import get_entities, filter_entities, refine_entities
 from .get_prerequisites import get_prerequisite_candidates, has_prerequisite
+from .feature_prereq_scoring import scoring
 from .utils import get_similarity, UnionFind
 
-# remove this during prod
-warnings.filterwarnings("ignore")
+WEIGHTS = {'sim': 0.25, 'contc': 0.35, 'ppr': 0.25, 'indeg': 0.15}
 
-# args
-parser = argparse.ArgumentParser()
-parser.add_argument('filepath', type=str, help='path to the PDF lecture file')
-parser.add_argument('start_page', type=int, help='first page to process (one-index)')
-parser.add_argument('end_page', type=int, help='last page to process (one-index)')
-args = parser.parse_args()
+def create_knowledge_graph(
+    filepath: str,
+    start_page: int,
+    end_page: int,
+    graph: Neo4jGraph,
+    entity_llm: dspy.LM,
+    prereq_llm: dspy.LM,
+    prereq_method: str = 'llm',
+):
+    """
+    Loads a PDF, extracts entities and prerequisites, and saves them to a Neo4j graph.
 
-# initialisation
-os.environ["NEO4J_URI"] = "bolt://localhost:7689"
-os.environ["NEO4J_USERNAME"] = "neo4j"
-os.environ["NEO4J_PASSWORD"] = "password"
+    Args:
+        filepath: Path to the PDF lecture file.
+        start_page: First page to process (one-indexed).
+        end_page: Last page to process (one-indexed).
+        graph: An initialized Neo4jGraph object.
+        llm: An initialized dspy LM object.
+        prereq_method: The prerequisite extraction method ('llm' or 'feature').
+    """
+    # 1. Document Loading
+    print(f"Loading document: {filepath}")
+    reader = PdfReader(filepath)
+    documents = []
+    if start_page > len(reader.pages) or end_page < start_page:
+        raise ValueError('Invalid page range provided.')
 
-graph = Neo4jGraph(refresh_schema=False)
+    for i in range(start_page - 1, end_page):
+        page = reader.pages[i]
+        text = page.extract_text()
+        if text.strip():
+            documents.append(Document(page_content=text))
+    
+    if not documents:
+        print("No content found in the specified page range.")
+        return
 
-# document loading
-reader = PdfReader(args.filepath)
-total_num_pages = len(reader.pages)
-documents = []
+    # 2. Extract and Deduplicate Entities
+    print("Extracting and deduplicating entities...")
+    entity_appearance = {}
+    all_entities = set()
+    for i, doc in enumerate(documents):
+        with dspy.context(lm=entity_llm):
+            entities = get_entities(doc.page_content)
+            entities = [e.strip().lower() for e in entities]
+            filtered_entities = filter_entities(doc.page_content, entities)
+            all_entities.update(filtered_entities)
+            for entity in filtered_entities:
+                if entity not in entity_appearance:
+                    entity_appearance[entity] = i + 1
+    all_entities = list(all_entities)
+    
+    uf = UnionFind(len(all_entities))
+    for i in range(len(all_entities)):
+        for j in range(i + 1, len(all_entities)):
+            if get_similarity(all_entities[i], all_entities[j]) > 0.85:
+                uf.union(i, j)
+    
+    similar_terms = {}
+    for i in range(len(all_entities)):
+        root = uf.find(i)
+        similar_terms.setdefault(root, []).append(all_entities[i])
 
-if args.start_page > total_num_pages:
-    raise ValueError('start page is greater than total number of pages!')
-elif args.end_page < args.start_page:
-    raise ValueError('end page is smaller than start page!')
+    deduplicated_entities = [min(group, key=len) for group in similar_terms.values()]
+
+    # 3. Prerequisite Extraction
+    print(f"Extracting prerequisites using the '{prereq_method}' method...")
+    all_relations = set()
+    candidate_concept_pairs = get_prerequisite_candidates(deduplicated_entities, entity_appearance)
+
+    if prereq_method == 'llm':
+        with dspy.context(lm=prereq_llm):
+            for i, concept_pair in enumerate(candidate_concept_pairs):
+                print(f"  Processing candidate {i+1} / {len(candidate_concept_pairs)}")
+                if has_prerequisite(llm, concept_pair).is_prereq:
+                    all_relations.add(concept_pair)
+    elif prereq_method == 'feature':
+        S = scoring(candidate_concept_pairs, WEIGHTS)
+        thresh = threshold_otsu(S)
+        for concept_pair, score in zip(candidate_concept_pairs, S):
+            if score >= thresh:
+                all_relations.add(concept_pair)
+    
+    # 4. Construct and Save Graph
+    print("Constructing and saving graph to Neo4j...")
+    nodes_dict = {name: Node(id=name, type='Entity') for name in deduplicated_entities}
+    nodes = list(nodes_dict.values())
+    relationships = []
+    for r in all_relations:
+        subj = nodes_dict[r[0]]
+        obj = nodes_dict[r[1]]
+        relationships.append(Relationship(source=subj, target=obj, type='IS_PREREQUISITE_FOR'))
+
+    graph_doc = GraphDocument(source=documents[0], nodes=nodes, relationships=relationships)
+    graph.add_graph_documents(graph_documents=[graph_doc])
+    print(f"Successfully added {len(nodes)} nodes and {len(relationships)} relationships to the graph.")
 
 
-for i in range(args.start_page - 1, args.end_page):
-    page = reader.pages[i]
-    text = page.extract_text()
-    if text.strip(): # add non-empty page only
-        documents.append(Document(
-            page_content=text
-            ))
+if __name__ == "__main__":
+    # Setup for direct execution
+    parser = argparse.ArgumentParser()
+    parser.add_argument('filepath', type=str, help='path to the PDF lecture file')
+    parser.add_argument('start_page', type=int, help='first page to process (one-index)')
+    parser.add_argument('end_page', type=int, help='last page to process (one-index)')
+    parser.add_argument('--prereq_method', choices=['llm', 'feature'], default='llm', help='choose prerequisite extraction method')
+    args = parser.parse_args()
 
-flash_lite_llm = dspy.LM('gemini/gemini-2.5-flash-lite-preview-06-17', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
-flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
-dspy.configure(lm=flash_lite_llm)
-predicted_concepts = {}
-similar_terms = {}
+    os.environ["NEO4J_URI"] = "bolt://localhost:7689"
+    os.environ["NEO4J_USERNAME"] = "neo4j"
+    os.environ["NEO4J_PASSWORD"] = "password"
+    
 
-# extract entities and relations
-entity_appearance = {}
-all_entities = set()
-all_relations = set()
+    graph_db = Neo4jGraph(refresh_schema=False)
+    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU')
+    flash_lite_llm = dspy.LM('gemini/gemini-2.5-flash-lite', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU')
+    dspy.configure(lm=flash_llm)
 
-for i, doc in enumerate(documents):
-    print(f"Extracting entities from page {i+1}...")
-    entities = get_entities(flash_lite_llm, doc.page_content)
-    entities = [e.strip().lower() for e in entities]
-    filtered_entities = filter_entities(flash_lite_llm, doc.page_content, entities)
-    all_entities.update(filtered_entities)
-    for entity in filtered_entities:
-        if entity not in entity_appearance:
-            entity_appearance[entity] = i + 1 # page number
-all_entities = list(all_entities)
-# merge very similar entities between pages
-uf = UnionFind(len(all_entities))
-
-for i in range(len(all_entities)):
-    for j in range(i+1, len(all_entities)):
-        similarity_score = get_similarity(all_entities[i], all_entities[j])
-        if similarity_score > 0.85:
-            uf.union(i, j)
-
-for i in range(len(all_entities)):
-    root = uf.find(i)
-    if root not in similar_terms:
-        similar_terms[root] = [all_entities[i]]
-    else:
-        similar_terms[root].append(all_entities[i])
-
-deduplicated_entities = []
-for group in similar_terms.values():
-    rep = min(group, key=len)
-    deduplicated_entities.append(rep)
-
-candidate_concept_pairs = get_prerequisite_candidates(list(deduplicated_entities), entity_appearance)
-for i, concept_pair in enumerate(candidate_concept_pairs):
-    print(f"Extracting prereqs {i+1} / {len(candidate_concept_pairs)}")
-    result = has_prerequisite(flash_llm, concept_pair)
-    if result.is_prereq:
-        all_relations.add(concept_pair)
-
-nodes_dict = {name: Node(id=name, type='Entity') for name in deduplicated_entities}
-nodes = list(nodes_dict.values())
-print('Nodes:', nodes)
-relationships = []
-for r in all_relations:
-    print(f'{r[0]} prereq of {r[1]}')
-    subj = nodes_dict[r[0]]
-    obj = nodes_dict[r[1]]
-    relationships.append(Relationship(source=subj, target=obj, type='prerequisite of'))
-
-graph_doc = GraphDocument(source=Document(page_content=text), nodes=nodes, relationships=relationships)
-
-graph.add_graph_documents(graph_documents=[graph_doc])
+    # Call the main function with arguments from the command line
+    create_knowledge_graph(
+        filepath=args.filepath,
+        start_page=args.start_page,
+        end_page=args.end_page,
+        graph=graph_db,
+        entity_llm=flash_lite_llm,
+        prereq_llm=flash_lite_llm,
+        prereq_method=args.prereq_method
+    )

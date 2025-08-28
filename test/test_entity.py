@@ -1,9 +1,4 @@
 import numpy as np
-import warnings
-import json
-import re
-import time
-import os
 import dspy
 from typing import List, Dict
 from huggingface_hub import login
@@ -11,7 +6,8 @@ from datasets import load_dataset
 from collections import defaultdict
 from sklearn.metrics import precision_score, recall_score, f1_score
 from thefuzz import fuzz
-from src import DspyLM, ConceptRanker, get_entities, filter_entities, refine_entities, extract_concepts_stat, cluster_items
+from enum import Enum
+from src import get_entities, filter_entities, refine_entities, extract_concepts_stat
 
 class TestDataLoader:
     def __init__(self, dataset_name='inspec'):
@@ -133,15 +129,15 @@ class TestDataLoader:
                 'precision': precision,
                 'recall': recall,
                 'f1': f1,
-                'total_true_positives': total_true_positives,  # renamed
-                'total_false_positives': total_false_positives,  # renamed
-                'total_false_negatives': total_false_negatives,  # renamed
+                'total_true_positives': total_true_positives,  
+                'total_false_positives': total_false_positives,  
+                'total_false_negatives': total_false_negatives, 
                 'fuzzy_precision': fuzzy_precision,
                 'fuzzy_recall': fuzzy_recall,
                 'fuzzy_f1': fuzzy_f1,
-                'total_fuzzy_true_positives': total_fuzzy_true_positives,  # renamed
-                'total_fuzzy_false_positives': total_fuzzy_false_positives,  # renamed
-                'total_fuzzy_false_negatives': total_fuzzy_false_negatives,  # renamed
+                'total_fuzzy_true_positives': total_fuzzy_true_positives, 
+                'total_fuzzy_false_positives': total_fuzzy_false_positives,  
+                'total_fuzzy_false_negatives': total_fuzzy_false_negatives, 
             }
         else:
             return {
@@ -154,56 +150,35 @@ class TestDataLoader:
             }
 
 if __name__ == '__main__':
-    warnings.filterwarnings('ignore')
+    class Method(Enum):
+        TWO_PASS = 'two_pass'
+        STAT = 'stat'
+
+    method = Method.TWO_PASS
     dataloader = TestDataLoader('inspec')
 
-        
-    # entity extraction code
-    # llm = DspyLM('qwen3:32b')
-    # dspy.configure(lm=llm)
-
     login(token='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')
-    llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU')
-    # llm = dspy.LM('gemini/gemini-2.5-flash-lite-preview-06-17', api_key='AIzaSyDbUR5eLFX9xRq0_8ZSYKazw6OTppKtjuU')
-    # llm = dspy.LM('openai/gpt-4.1-mini', api_key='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')
+    llm = dspy.LM('gemini/gemini-2.5-flash-lite', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU')
     dspy.configure(lm=llm)
     ratios = []
 
 
-    # ranker = ConceptRanker(model_name='sentence-transformers/all-MiniLM-L6-v2',
-    #                        eps=0.1,
-    #                        min_samples=2,
-    #                        top_clusters=None
-    #                        )
     predicted_concepts = {}
     for i, test_id in enumerate(dataloader.ids):
         print(f"Processing {i+1} / {len(dataloader.ids)}")
-        stat_entities =  extract_concepts_stat(dataloader.captions[test_id])
-        #print(stat_entities)
-        # llm_entities = get_entities(dataloader.captions[test_id])
-        # clusters  = cluster_items(llm_entities)
-        # print(filtered_entities)
-        # print(dataloader.concepts[test_id])
-        # combining them
-        # combined_entities = set(llm_entities + stat_entities)
+        if method == Method.STAT:
+            stat_entities =  extract_concepts_stat(dataloader.captions[test_id])
+            refined_entities = refine_entities(dataloader.captions[test_id], list(stat_entities))
+            print(refined_entities)
+            if refined_entities:
+                predicted_concepts[test_id] = refined_entities
+            else:
+                predicted_concepts[test_id] = []
+        elif method == Method.TWO_PASS:
+            llm_entities = get_entities(dataloader.captions[test_id])
 
-        refined_entities = refine_entities(dataloader.captions[test_id], list(stat_entities))
-        print(refined_entities)
+            filtered_entities = filter_entities(dataloader.captions[test_id], list(llm_entities))
+            predicted_concepts[test_id] = filtered_entities
 
-        if refined_entities:
-            predicted_concepts[test_id] = refined_entities
-        else:
-            predicted_concepts[test_id] = []
-
-        # selected_entities = results['selected_concepts']
-        # main_topic = get_main_topic(dataloader.captions[test_id])
-        # is_relevant = analyse_entity_relevance(main_topic, entities)
-        # filtered_entities = [entity for entity, relevance in zip(entities, is_relevant) if relevance]
-        # clusters = cluster_items(entities)
-        # selected_entities = [cluster.representative for cluster in clusters]
     overall_results = dataloader.evaluate_concepts(dataloader.ids, predicted_concepts, use_fuzzy=True)
     print(overall_results)
-
-
-    # results = ranker.rank_concepts_dbscan(course_concepts=list(all_entities), max_concepts_per_cluster=20)
-    # selected_entities = results['selected_concepts'

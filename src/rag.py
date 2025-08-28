@@ -1,10 +1,8 @@
 import os
-import re
 from typing import Dict, List, Tuple, Optional
 from langchain_neo4j import Neo4jGraph
 import dspy
 from dspy import Signature, InputField, OutputField
-from .llm import DspyLM
 
 class QueryClassifier(dspy.Module):
     """DSPy module for classifying learning path queries"""
@@ -253,14 +251,13 @@ class LearningPathRAG:
         
         return response
 
-# Usage example
 if __name__ == "__main__":
     flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key='AIzaSyDx5DPGsIcop08h_l0Ppip-R9eweSsk8yU')
     rag = LearningPathRAG(llm=flash_llm)
     
     # Test different query types
     queries = [
-        "I'm new to reinforcement learning, what path should i take to learn about actor-critic method?"
+       'learning path for  Maclaurin series' 
     ]
     
     for query in queries:

@@ -50,16 +50,3 @@ def get_entities(input_data: str) -> List[str]:
     entity_extractor = dspy.Predict(EntityExtraction)
     result = entity_extractor(text=input_data)
     return result.entities
-
-def analyse_entity_relevance(llm: dspy.LM, main_concept: str, entities: List[str]) -> List[bool]:
-    with dspy.settings.context(lm=llm):
-        relevance_extractor = dspy.Predict(EntityRelevance)
-        result = relevance_extractor(main_concept=main_concept, entities=entities)
-    return result.analysis
-
-def get_main_topic(llm: dspy.LM, input_data: str) -> str:
-    with dspy.settings.context(lm=llm):
-        main_topic_extractor = dspy.Predict(MainTopic)
-        result = main_topic_extractor(text=input_data)
-    return result.topic
-
