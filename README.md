@@ -70,8 +70,7 @@ You can now import the core `create_knowledge_graph` function for knowledge grap
 import os
 import dspy
 from langchain_neo4j import Neo4jGraph
-from src.create_kg import create_knowledge_graph
-from src.rag import LearningPathRAG
+from src import create_knowledge_graph, LearningPathRAG
 
 # --- 1. Setup Your Environment ---
 os.environ["NEO4J_URI"] = "bolt://localhost:7689"
