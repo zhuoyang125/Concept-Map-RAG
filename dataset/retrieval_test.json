@@ -1,0 +1,627 @@
+[
+  {
+    "question": "What is the necessary background for studying general relativity?",
+    "category": "prerequisites",
+    "target_concept": "general relativity"
+  },
+  {
+    "question": "What should I understand before tackling the fourier transform?",
+    "category": "prerequisites",
+    "target_concept": "fourier transform"
+  },
+  {
+    "question": "What are the mathematical prerequisites for game theory in economics?",
+    "category": "prerequisites",
+    "target_concept": "game theory"
+  },
+  {
+    "question": "What legal principles must I know before studying torts?",
+    "category": "prerequisites",
+    "target_concept": "torts"
+  },
+  {
+    "question": "What concepts in biology are essential for understanding photosynthesis?",
+    "category": "prerequisites",
+    "target_concept": "photosynthesis"
+  },
+  {
+    "question": "What should I learn before trying to understand quantum chromodynamics?",
+    "category": "prerequisites",
+    "target_concept": "quantum chromodynamics"
+  },
+  {
+    "question": "What topics in statistics should I master before learning about bayesian inference?",
+    "category": "prerequisites",
+    "target_concept": "bayesian inference"
+  },
+  {
+    "question": "What are the prerequisites for studying fiscal policy?",
+    "category": "prerequisites",
+    "target_concept": "fiscal policy"
+  },
+  {
+    "question": "What legal concepts must be understood prior to studying intellectual property law?",
+    "category": "prerequisites",
+    "target_concept": "intellectual property law"
+  },
+  {
+    "question": "What chemistry concepts are required to learn about polymerization?",
+    "category": "prerequisites",
+    "target_concept": "polymerization"
+  },
+  {
+    "question": "What physics principles underpin the study of stellar evolution?",
+    "category": "prerequisites",
+    "target_concept": "stellar evolution"
+  },
+  {
+    "question": "Before learning about machine learning algorithms, what should I know?",
+    "category": "prerequisites",
+    "target_concept": "machine learning algorithms"
+  },
+  {
+    "question": "What economic theories must one know before analyzing international trade?",
+    "category": "prerequisites",
+    "target_concept": "international trade"
+  },
+  {
+    "question": "What should I understand about the justice system before studying criminal procedure?",
+    "category": "prerequisites",
+    "target_concept": "criminal procedure"
+  },
+  {
+    "question": "What are the prerequisites for understanding dna replication?",
+    "category": "prerequisites",
+    "target_concept": "dna replication"
+  },
+  {
+    "question": "What knowledge is assumed before studying black hole thermodynamics?",
+    "category": "prerequisites",
+    "target_concept": "black hole thermodynamics"
+  },
+  {
+    "question": "What should I learn before abstract algebra?",
+    "category": "prerequisites",
+    "target_concept": "abstract algebra"
+  },
+  {
+    "question": "To understand market externalities, what concepts should I learn first?",
+    "category": "prerequisites",
+    "target_concept": "market externalities"
+  },
+  {
+    "question": "What are the prerequisites for a course on environmental law?",
+    "category": "prerequisites",
+    "target_concept": "environmental law"
+  },
+  {
+    "question": "What background in biology and chemistry is assumed for a course in neuroscience?",
+    "category": "prerequisites",
+    "target_concept": "neuroscience"
+  },
+  {
+    "question": "What should I know before studying aerodynamics?",
+    "category": "prerequisites",
+    "target_concept": "aerodynamics"
+  },
+  {
+    "question": "What concepts are needed to understand number theory?",
+    "category": "prerequisites",
+    "target_concept": "number theory"
+  },
+  {
+    "question": "What are the prerequisites for grasping monopolistic competition?",
+    "category": "prerequisites",
+    "target_concept": "monopolistic competition"
+  },
+  {
+    "question": "What should I know before diving into corporate law?",
+    "category": "prerequisites",
+    "target_concept": "corporate law"
+  },
+  {
+    "question": "What biological principles must one know before studying genetics?",
+    "category": "prerequisites",
+    "target_concept": "genetics"
+  },
+  {
+    "question": "What are the real-world applications of quantum entanglement?",
+    "category": "applications",
+    "target_concept": "quantum entanglement"
+  },
+  {
+    "question": "How are differential equations used in engineering?",
+    "category": "applications",
+    "target_concept": "differential equations"
+  },
+  {
+    "question": "What are some practical examples of behavioral economics?",
+    "category": "applications",
+    "target_concept": "behavioral economics"
+  },
+  {
+    "question": "In what situations is contract law most relevant?",
+    "category": "applications",
+    "target_concept": "contract law"
+  },
+  {
+    "question": "What are the main applications of crispr gene editing?",
+    "category": "applications",
+    "target_concept": "crispr gene editing"
+  },
+  {
+    "question": "Where is newton's second law of motion applied in daily life?",
+    "category": "applications",
+    "target_concept": "newton's second law of motion"
+  },
+  {
+    "question": "What are some direct applications of the pythagorean theorem?",
+    "category": "applications",
+    "target_concept": "pythagorean theorem"
+  },
+  {
+    "question": "How is the concept of opportunity cost used in business decisions?",
+    "category": "applications",
+    "target_concept": "opportunity cost"
+  },
+  {
+    "question": "What are the practical applications of administrative law?",
+    "category": "applications",
+    "target_concept": "administrative law"
+  },
+  {
+    "question": "How is meiosis relevant to agriculture and breeding?",
+    "category": "applications",
+    "target_concept": "meiosis"
+  },
+  {
+    "question": "What technologies rely on the principles of electromagnetism?",
+    "category": "applications",
+    "target_concept": "electromagnetism"
+  },
+  {
+    "question": "What are the applications of graph theory in computer networks?",
+    "category": "applications",
+    "target_concept": "graph theory"
+  },
+  {
+    "question": "How is elasticity used in pricing strategies?",
+    "category": "applications",
+    "target_concept": "elasticity"
+  },
+  {
+    "question": "What are some real-world examples of property law in action?",
+    "category": "applications",
+    "target_concept": "property law"
+  },
+  {
+    "question": "What are the applications of fermentation in the food industry?",
+    "category": "applications",
+    "target_concept": "fermentation"
+  },
+  {
+    "question": "How is doppler effect used in meteorology and astronomy?",
+    "category": "applications",
+    "target_concept": "doppler effect"
+  },
+  {
+    "question": "What are the applications of boolean algebra in computing?",
+    "category": "applications",
+    "target_concept": "boolean algebra"
+  },
+  {
+    "question": "How is the gini coefficient used by governments and NGOs?",
+    "category": "applications",
+    "target_concept": "gini coefficient"
+  },
+  {
+    "question": "What are the uses of patent law for inventors?",
+    "category": "applications",
+    "target_concept": "patent law"
+  },
+  {
+    "question": "How is the principle of osmosis applied in medical treatments?",
+    "category": "applications",
+    "target_concept": "osmosis"
+  },
+  {
+    "question": "What are some practical uses for superconductors?",
+    "category": "applications",
+    "target_concept": "superconductors"
+  },
+  {
+    "question": "How is trigonometry used in construction and architecture?",
+    "category": "applications",
+    "target_concept": "trigonometry"
+  },
+  {
+    "question": "What are the applications of comparative advantage in global trade?",
+    "category": "applications",
+    "target_concept": "comparative advantage"
+  },
+  {
+    "question": "How is family law applied in divorce proceedings?",
+    "category": "applications",
+    "target_concept": "family law"
+  },
+  {
+    "question": "What are the uses of carbon dating in archaeology?",
+    "category": "applications",
+    "target_concept": "carbon dating"
+  },
+  {
+    "question": "What topics in physics are closely related to thermodynamics?",
+    "category": "related_concepts",
+    "target_concept": "thermodynamics"
+  },
+  {
+    "question": "What areas of mathematics are associated with linear algebra?",
+    "category": "related_concepts",
+    "target_concept": "linear algebra"
+  },
+  {
+    "question": "What economic concepts are connected to monetary policy?",
+    "category": "related_concepts",
+    "target_concept": "monetary policy"
+  },
+  {
+    "question": "What legal ideas are linked to the concept of criminal intent (mens rea)?",
+    "category": "related_concepts",
+    "target_concept": "criminal intent (mens rea)"
+  },
+  {
+    "question": "What are some theories related to natural selection?",
+    "category": "related_concepts",
+    "target_concept": "natural selection"
+  },
+  {
+    "question": "What concepts in cosmology are associated with dark matter?",
+    "category": "related_concepts",
+    "target_concept": "dark matter"
+  },
+  {
+    "question": "What other statistical tests are similar to the chi-squared test?",
+    "category": "related_concepts",
+    "target_concept": "chi-squared test"
+  },
+  {
+    "question": "What ideas are connected to market failure?",
+    "category": "related_concepts",
+    "target_concept": "market failure"
+  },
+  {
+    "question": "What other legal doctrines are related to negligence?",
+    "category": "related_concepts",
+    "target_concept": "negligence"
+  },
+  {
+    "question": "What biological processes are associated with enzyme kinetics?",
+    "category": "related_concepts",
+    "target_concept": "enzyme kinetics"
+  },
+  {
+    "question": "What concepts are related to wave-particle duality?",
+    "category": "related_concepts",
+    "target_concept": "wave-particle duality"
+  },
+  {
+    "question": "What topics are connected to set theory in mathematics?",
+    "category": "related_concepts",
+    "target_concept": "set theory"
+  },
+  {
+    "question": "What ideas are associated with human capital in economics?",
+    "category": "related_concepts",
+    "target_concept": "human capital"
+  },
+  {
+    "question": "What concepts are related to the principle of habeas corpus?",
+    "category": "related_concepts",
+    "target_concept": "habeas corpus"
+  },
+  {
+    "question": "What are some topics related to the study of ecosystems?",
+    "category": "related_concepts",
+    "target_concept": "ecosystems"
+  },
+  {
+    "question": "What ideas are connected to string theory?",
+    "category": "related_concepts",
+    "target_concept": "string theory"
+  },
+  {
+    "question": "What concepts are associated with topology?",
+    "category": "related_concepts",
+    "target_concept": "topology"
+  },
+  {
+    "question": "What theories are related to inflation in economics?",
+    "category": "related_concepts",
+    "target_concept": "inflation"
+  },
+  {
+    "question": "What legal principles are similar to statute of limitations?",
+    "category": "related_concepts",
+    "target_concept": "statute of limitations"
+  },
+  {
+    "question": "What concepts are connected to the central dogma of molecular biology?",
+    "category": "related_concepts",
+    "target_concept": "central dogma of molecular biology"
+  },
+  {
+    "question": "What are some topics related to special relativity?",
+    "category": "related_concepts",
+    "target_concept": "special relativity"
+  },
+  {
+    "question": "What concepts are associated with game theory?",
+    "category": "related_concepts",
+    "target_concept": "game theory"
+  },
+  {
+    "question": "What ideas are related to capitalism?",
+    "category": "related_concepts",
+    "target_concept": "capitalism"
+  },
+  {
+    "question": "What legal concepts are connected to jurisdiction?",
+    "category": "related_concepts",
+    "target_concept": "jurisdiction"
+  },
+  {
+    "question": "What topics are related to cellular signaling?",
+    "category": "related_concepts",
+    "target_concept": "cellular signaling"
+  },
+  {
+    "question": "What is a good step-by-step learning path for quantum mechanics?",
+    "category": "learning_path",
+    "target_concept": "quantum mechanics"
+  },
+  {
+    "question": "Create a study plan for mastering calculus from the beginning.",
+    "category": "learning_path",
+    "target_concept": "calculus"
+  },
+  {
+    "question": "What is the learning path to understand macroeconomics comprehensively?",
+    "category": "learning_path",
+    "target_concept": "macroeconomics"
+  },
+  {
+    "question": "I want a guide to learn about constitutional law, where do I start?",
+    "category": "learning_path",
+    "target_concept": "constitutional law"
+  },
+  {
+    "question": "Give me a full plan to learn the process of cellular respiration.",
+    "category": "learning_path",
+    "target_concept": "cellular respiration"
+  },
+  {
+    "question": "How do I learn about the standard model of particle physics from scratch?",
+    "category": "learning_path",
+    "target_concept": "standard model of particle physics"
+  },
+  {
+    "question": "What's a good learning path for probability and statistics?",
+    "category": "learning_path",
+    "target_concept": "probability and statistics"
+  },
+  {
+    "question": "Can you recommend a full study guide for learning microeconomics?",
+    "category": "learning_path",
+    "target_concept": "microeconomics"
+  },
+  {
+    "question": "I want a step-by-step plan to master civil procedure.",
+    "category": "learning_path",
+    "target_concept": "civil procedure"
+  },
+  {
+    "question": "What topics are on the learning path for understanding the human immune system?",
+    "category": "learning_path",
+    "target_concept": "human immune system"
+  },
+  {
+    "question": "Lay out a learning path to understand einstein's field equations.",
+    "category": "learning_path",
+    "target_concept": "einstein's field equations"
+  },
+  {
+    "question": "I want to learn discrete mathematics, what are the steps?",
+    "category": "learning_path",
+    "target_concept": "discrete mathematics"
+  },
+  {
+    "question": "What is the learning path to understand keynesian economics?",
+    "category": "learning_path",
+    "target_concept": "keynesian economics"
+  },
+  {
+    "question": "Give me a comprehensive plan to learn about international law.",
+    "category": "learning_path",
+    "target_concept": "international law"
+  },
+  {
+    "question": "What's a good study plan to learn about protein synthesis?",
+    "category": "learning_path",
+    "target_concept": "protein synthesis"
+  },
+  {
+    "question": "How would you structure a course to learn about cosmology?",
+    "category": "learning_path",
+    "target_concept": "cosmology"
+  },
+  {
+    "question": "Can you create a learning path for differential geometry?",
+    "category": "learning_path",
+    "target_concept": "differential geometry"
+  },
+  {
+    "question": "What is a good learning plan for the topic of economic development?",
+    "category": "learning_path",
+    "target_concept": "economic development"
+  },
+  {
+    "question": "I want a guide to learn about evidence law from the beginning.",
+    "category": "learning_path",
+    "target_concept": "evidence law"
+  },
+  {
+    "question": "What is a good learning path for understanding evolutionary biology?",
+    "category": "learning_path",
+    "target_concept": "evolutionary biology"
+  },
+  {
+    "question": "What's a comprehensive study plan for fluid dynamics?",
+    "category": "learning_path",
+    "target_concept": "fluid dynamics"
+  },
+  {
+    "question": "Lay out the steps to learn real analysis.",
+    "category": "learning_path",
+    "target_concept": "real analysis"
+  },
+  {
+    "question": "What's a good learning path for econometrics?",
+    "category": "learning_path",
+    "target_concept": "econometrics"
+  },
+  {
+    "question": "How do I learn about bankruptcy law from scratch?",
+    "category": "learning_path",
+    "target_concept": "bankruptcy law"
+  },
+  {
+    "question": "Can you outline a study plan for virology?",
+    "category": "learning_path",
+    "target_concept": "virology"
+  },
+  {
+    "question": "What is the higgs boson?",
+    "category": "concept_info",
+    "target_concept": "higgs boson"
+  },
+  {
+    "question": "Explain the concept of prime numbers.",
+    "category": "concept_info",
+    "target_concept": "prime numbers"
+  },
+  {
+    "question": "Define the economic principle of supply and demand.",
+    "category": "concept_info",
+    "target_concept": "supply and demand"
+  },
+  {
+    "question": "What does the legal principle of due process mean?",
+    "category": "concept_info",
+    "target_concept": "due process"
+  },
+  {
+    "question": "How does the krebs cycle work?",
+    "category": "concept_info",
+    "target_concept": "krebs cycle"
+  },
+  {
+    "question": "Explain schrödinger's cat paradox.",
+    "category": "concept_info",
+    "target_concept": "schrödinger's cat paradox"
+  },
+  {
+    "question": "What is the fibonacci sequence?",
+    "category": "concept_info",
+    "target_concept": "fibonacci sequence"
+  },
+  {
+    "question": "Define gross domestic product (gdp).",
+    "category": "concept_info",
+    "target_concept": "gross domestic product (gdp)"
+  },
+  {
+    "question": "Explain the concept of stare decisis in law.",
+    "category": "concept_info",
+    "target_concept": "stare decisis"
+  },
+  {
+    "question": "What is homeostasis in biology?",
+    "category": "concept_info",
+    "target_concept": "homeostasis"
+  },
+  {
+    "question": "How does nuclear fission work?",
+    "category": "concept_info",
+    "target_concept": "nuclear fission"
+  },
+  {
+    "question": "What is an imaginary number?",
+    "category": "concept_info",
+    "target_concept": "imaginary number"
+  },
+  {
+    "question": "Explain the concept of inflation in economics.",
+    "category": "concept_info",
+    "target_concept": "inflation"
+  },
+  {
+    "question": "What is the exclusionary rule in criminal law?",
+    "category": "concept_info",
+    "target_concept": "exclusionary rule"
+  },
+  {
+    "question": "Define the term allele in genetics.",
+    "category": "concept_info",
+    "target_concept": "allele"
+  },
+  {
+    "question": "What is the pauli exclusion principle?",
+    "category": "concept_info",
+    "target_concept": "pauli exclusion principle"
+  },
+  {
+    "question": "Explain what a derivative is in calculus.",
+    "category": "concept_info",
+    "target_concept": "derivative"
+  },
+  {
+    "question": "What is scarcity in economics?",
+    "category": "concept_info",
+    "target_concept": "scarcity"
+  },
+  {
+    "question": "Explain the legal concept of liability.",
+    "category": "concept_info",
+    "target_concept": "liability"
+  },
+  {
+    "question": "How does active transport work in a cell?",
+    "category": "concept_info",
+    "target_concept": "active transport"
+  },
+  {
+    "question": "What is entropy?",
+    "category": "concept_info",
+    "target_concept": "entropy"
+  },
+  {
+    "question": "Define a matrix in mathematics.",
+    "category": "concept_info",
+    "target_concept": "matrix"
+  },
+  {
+    "question": "Explain the concept of a public good in economics.",
+    "category": "concept_info",
+    "target_concept": "public good"
+  },
+  {
+    "question": "What is a tort?",
+    "category": "concept_info",
+    "target_concept": "tort"
+  },
+  {
+    "question": "Explain the function of mitochondria.",
+    "category": "concept_info",
+    "target_concept": "mitochondria"
+  }
+]

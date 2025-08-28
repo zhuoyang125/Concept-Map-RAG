@@ -84,7 +84,6 @@ class LearningPathRAG:
         """Setup predefined, tested Cypher query templates"""
         self.query_templates = {
             'prerequisites': {
-                'pattern': r'(prerequisite|before|learn.*before|what.*need.*learn.*before)',
                 'query': """
                 MATCH path = (prereq:Entity)-[:PREREQUISITE_OF]->(target:Entity {id: $concept})
                 WITH prereq, length(path) as depth
@@ -92,14 +91,12 @@ class LearningPathRAG:
                 """
             },
             'applications': {
-                'pattern': r'(application|use.*for|what.*can.*do.*with|where.*used)',
                 'query': """
                 MATCH (source:Entity {id: $concept})-[:PREREQUISITE_OF*]->(application:Entity)
                 RETURN DISTINCT application.id as concept
                 """
             },
             'learning_path': {
-                'pattern': r'(learning path|order.*learn|sequence|curriculum|syllabus)',
                 'query': """
                 MATCH path = (prereq:Entity)-[:PREREQUISITE_OF*]->(target:Entity {id: $concept})
                 WITH prereq, max(length(path)) AS depth_from_target
@@ -108,14 +105,12 @@ class LearningPathRAG:
                 """
             },
             'related_concepts': {
-                'pattern': r'(related|similar|connected|associated)',
                 'query': """
                 MATCH (concept:Entity {id: $concept})-[:PREREQUISITE_OF]-(related:Entity)
                 RETURN DISTINCT related.id as concept
                 """
             },
             'concept_info': {
-                'pattern': r'(what.*is|explain|describe|tell.*about)',
                 'query': """
                 MATCH (concept:Entity {id: $concept})
                 RETURN concept.id as concept_id
@@ -153,14 +148,6 @@ class LearningPathRAG:
     
     def classify_query(self, question: str) -> str:
         """Classify the query type using pattern matching and DSPy fallback"""
-        question_lower = question.lower()
-        
-        # First try pattern matching
-        for category, template in self.query_templates.items():
-            if re.search(template['pattern'], question_lower):
-                return category
-        
-        # Fallback to DSPy classification
         try:
             result = self.query_classifier(question=question)
             return result.category.lower()
