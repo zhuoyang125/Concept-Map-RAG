@@ -13,9 +13,10 @@ from .get_entities_llm import get_entities, filter_entities, refine_entities
 from .get_prerequisites import get_prerequisite_candidates, has_prerequisite
 from .feature_prereq_scoring import scoring
 from .utils import get_similarity, UnionFind
+from .document_store import DocumentStore
 
 load_dotenv()
-gemini_api_key = os.getenv("GEMINI_API_KEY")
+anthropic_api_key = os.getenv("ANTHROPIC_API_KEY")
 
 WEIGHTS = {'sim': 0.25, 'contc': 0.35, 'ppr': 0.25, 'indeg': 0.15}
 
@@ -27,6 +28,7 @@ def create_knowledge_graph(
     entity_llm: dspy.LM,
     prereq_llm: dspy.LM,
     prereq_method: str = 'llm',
+    document_store: DocumentStore = None,
 ):
     """
     Loads a PDF, extracts entities and prerequisites, and saves them to a Neo4j graph.
@@ -36,8 +38,10 @@ def create_knowledge_graph(
         start_page: First page to process (one-indexed).
         end_page: Last page to process (one-indexed).
         graph: An initialized Neo4jGraph object.
-        llm: An initialized dspy LM object.
+        entity_llm: An initialized dspy LM object for entity extraction.
+        prereq_llm: An initialized dspy LM object for prerequisite extraction.
         prereq_method: The prerequisite extraction method ('llm' or 'feature').
+        document_store: Optional DocumentStore for semantic similarity search.
     """
     # 1. Document Loading
     print(f"Loading document: {filepath}")
@@ -56,6 +60,11 @@ def create_knowledge_graph(
         print("No content found in the specified page range.")
         return
 
+    # 1b. Populate document store (if provided)
+    if document_store is not None:
+        print("Adding documents to vector store...")
+        document_store.add_documents(documents)
+
     # 2. Extract and Deduplicate Entities
     print("Extracting and deduplicating entities...")
     entity_appearance = {}
@@ -64,7 +73,9 @@ def create_knowledge_graph(
         with dspy.context(lm=entity_llm):
             entities = get_entities(doc.page_content)
             entities = [e.strip().lower() for e in entities]
+            print(entities)
             filtered_entities = filter_entities(doc.page_content, entities)
+            print(filtered_entities)
             all_entities.update(filtered_entities)
             for entity in filtered_entities:
                 if entity not in entity_appearance:
@@ -74,7 +85,7 @@ def create_knowledge_graph(
     uf = UnionFind(len(all_entities))
     for i in range(len(all_entities)):
         for j in range(i + 1, len(all_entities)):
-            if get_similarity(all_entities[i], all_entities[j]) > 0.85:
+            if get_similarity(all_entities[i], all_entities[j]) > 0.7:
                 uf.union(i, j)
     
     similar_terms = {}
@@ -131,9 +142,8 @@ if __name__ == "__main__":
     
 
     graph_db = Neo4jGraph(refresh_schema=False)
-    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key=gemini_api_key)
-    flash_lite_llm = dspy.LM('gemini/gemini-2.5-flash-lite', api_key=gemini_api_key)
-    dspy.configure(lm=flash_llm)
+    haiku_llm = dspy.LM('anthropic/claude-haiku-4-5-20251001', api_key=anthropic_api_key)
+    dspy.configure(lm=haiku_llm)
 
     # Call the main function with arguments from the command line
     create_knowledge_graph(
@@ -141,7 +151,7 @@ if __name__ == "__main__":
         start_page=args.start_page,
         end_page=args.end_page,
         graph=graph_db,
-        entity_llm=flash_lite_llm,
-        prereq_llm=flash_lite_llm,
+        entity_llm=haiku_llm,
+        prereq_llm=haiku_llm,
         prereq_method=args.prereq_method
     )

@@ -26,12 +26,12 @@ def _canon_page(title):
     if p.isRedirectPage(): p = p.getRedirectTarget()
     return p if p.exists() and p.namespace()==0 else None
 
-# @lru_cache(maxsize=200_000)
 @cache.memoize()
 def _outlinks_all(title):  # ALL links in the article (not just lead)
     print(f'Getting links for {title}...')
     p = _canon_page(title)
     if not p: return set()
+
     txt = p.text
     out = set()
     for m in pywikibot.link_regex.finditer(txt):
@@ -46,7 +46,6 @@ def _outlinks_all(title):  # ALL links in the article (not just lead)
         if q: out.add(q.title(with_ns=False))
     return out
 
-# @lru_cache(maxsize=50_000)
 @cache.memoize()
 def get_titles(concept: str) -> List[str]:
     page = pywikibot.Page(SITE, concept)

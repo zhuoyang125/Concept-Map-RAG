@@ -21,6 +21,7 @@ dspy==2.6.27
 langchain==0.3.27
 langchain-core==0.3.72
 langchain-community==0.3.27
+langchain-huggingface==0.1.2
 openai==1.98.0
 litellm[proxy]
 
@@ -29,6 +30,8 @@ neo4j==5.28.2
 neo4j-graphrag==1.9.0
 langchain-neo4j==0.5.0
 networkx==3.5
+chromadb==0.5.23
+langchain-chroma==0.2.0
 
 pywikibot==10.3.2
 

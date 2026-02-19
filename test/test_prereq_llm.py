@@ -12,7 +12,7 @@ from sklearn.model_selection import StratifiedKFold
 from dotenv import load_dotenv
 
 load_dotenv()
-gemini_api_key = os.getenv("GEMINI_API_KEY")
+anthropic_api_key = os.getenv("ANTHROPIC_API_KEY")
 huggingface_api_key = os.getenv("HUGGING_FACE_API_KEY")
 
 class TestDataLoader:
@@ -52,7 +52,7 @@ if __name__ == '__main__':
             )
 
     login(token=huggingface_api_key)
-    llm = dspy.LM('gemini/gemini-2.5-flash', api_key=gemini_api_key)
+    llm = dspy.LM('anthropic/claude-haiku-4-5-20251001', api_key=anthropic_api_key)
     dspy.configure(lm=llm)
 
     # implement 5-fold cross validation

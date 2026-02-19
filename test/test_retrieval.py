@@ -9,7 +9,7 @@ import seaborn as sns
 from dotenv import load_dotenv
 
 load_dotenv()
-gemini_api_key = os.getenv("GEMINI_API_KEY")
+anthropic_api_key = os.getenv("ANTHROPIC_API_KEY")
 
 def check_words_match(true_labels, pred_labels):
     if len(true_labels) != len(pred_labels):
@@ -24,8 +24,8 @@ if __name__ == '__main__':
     test_data_pth = './dataset/retrieval_test.json'
     with open(test_data_pth, 'r') as f:
         retrieval_dataset = json.load(f)
-    flash_llm = dspy.LM('gemini/gemini-2.5-flash', api_key=gemini_api_key, max_tokens=8000)
-    rag = LearningPathRAG(llm=flash_llm) 
+    haiku_llm = dspy.LM('anthropic/claude-haiku-4-5-20251001', api_key=anthropic_api_key, max_tokens=8000)
+    rag = LearningPathRAG(llm=haiku_llm) 
 
     labels = [
     "prerequisites",
