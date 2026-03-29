@@ -5,23 +5,6 @@ from pydantic import BaseModel, Field
 from transformers import AutoTokenizer, AutoModel
 from .utils import get_similarity
 
-class BatchPrerequisiteExtraction(dspy.Signature):
-    """
-    For each concept pair (A, B), return a boolean on whether A is a prerequisite of B.
-    Prerequisite means that being familiar with concept A is crucial to learning
-    concept B.
-    Do not consider cases where concept A is only helpful or related in practice—only
-    answer "yes" if concept B truly depends on the knowledge of concept A at a conceptual level.
-
-    Return a list of booleans per concept pair, this list should be the SAME SIZE as 
-    number of pairs.
-    """
-
-    concept_pairs: str = dspy.InputField(desc="List of concept pairs in the form '(A, B), (C, D)...' ")
-    has_prerequisites: List[bool] = dspy.OutputField(
-            desc='Return a list of booleans, where each boolean specifies whether the head is a prerequisite of the tail per concept pair.'
-            )
-
 class PrerequisiteExtraction(dspy.Signature):
     '''
     Given concept A and concept B, determine if concept A is a *necessary* prerequisite of concept B.
@@ -38,6 +21,27 @@ class PrerequisiteExtraction(dspy.Signature):
     explanation: str = dspy.OutputField(desc='explanation for the decision')
 
 
+class PrerequisiteJudge(dspy.Signature):
+    '''
+    You are a judge deciding whether concept A is a necessary prerequisite of concept B.
+    You are given two analyses:
+      - Forward analysis: does A→B hold? (is A a prerequisite of B?)
+      - Backward analysis: does B→A hold? (is B a prerequisite of A?)
+    Use both analyses to make a final, calibrated verdict.
+    If both directions are true the relationship is likely bidirectional or the concepts are too tightly coupled
+    to form a directed prerequisite — lean toward False.
+    If only the forward direction is true, that is the strongest signal for A→B.
+    '''
+    concept_a: str = dspy.InputField(desc='concept A')
+    concept_b: str = dspy.InputField(desc='concept B')
+    forward_is_prereq: bool = dspy.InputField(desc='forward analysis verdict: is A a prerequisite of B?')
+    forward_explanation: str = dspy.InputField(desc='explanation from the forward analysis')
+    backward_is_prereq: bool = dspy.InputField(desc='backward analysis verdict: is B a prerequisite of A?')
+    backward_explanation: str = dspy.InputField(desc='explanation from the backward analysis')
+    is_prereq: bool = dspy.OutputField(desc='final verdict: is A a necessary prerequisite of B?')
+    explanation: str = dspy.OutputField(desc='explanation for the final verdict')
+
+
 def get_prerequisite_candidates(concept_list: List[str], entity_appearance: Dict[str, int]) -> List[Tuple[str, str]]:
     '''
     preprocessing steps to obtain candidate prerequisite pairs, before feeding into LLM.
@@ -46,59 +50,45 @@ def get_prerequisite_candidates(concept_list: List[str], entity_appearance: Dict
     candidate_pairs = set()
     for a in concept_list:
         for b in concept_list:
-            if a != b and entity_appearance[a] <= entity_appearance[b]:
+            if a != b:
                 similarity_score = get_similarity(a, b)
                 if similarity_score >= 0.3 and similarity_score <= 0.7:
                     candidate_pairs.add((a, b))
     print('num candidate pairs: ', len(candidate_pairs))
     return list(candidate_pairs)
 
-def has_prerequisite_batch(llm: dspy.LM, concept_pairs: List[Tuple[str, str]], batch_size: int = 8) -> List[bool]:
-    """
-    Process concept pairs in batches.
-    
-    Args:
-        concept_pairs: List of (concept_a, concept_b) tuples
-        batch_size: Number of pairs to process per batch
-    
-    Returns:
-        List of booleans, one per concept pair on whether its head is a prerequisite
-        of its tail.
-    """
-    overall_has_prerequisites = []
-    
-    # Process in batches
-    for i in range(0, len(concept_pairs), batch_size):
-        print(f'prereq processing batch {i//batch_size + 1} / {len(concept_pairs) // batch_size + 1}')
-        batch = concept_pairs[i:i+batch_size]
-        
-        # Format batch for prompt
-        formatted_pairs = ", ".join([
-            f"({pair[0]}, {pair[1]})" 
-            for pair in batch
-        ])
-        
-        with dspy.settings.context(lm=llm):
-            predictor = dspy.Predict(BatchPrerequisiteExtraction)
-            result = predictor(concept_pairs=formatted_pairs)
-             
-        overall_has_prerequisites.extend(result.has_prerequisites) 
-    
-    return overall_has_prerequisites
-
-def has_prerequisite(llm: dspy.LM, concept_pair: Tuple[str, str], few_shot_egs: str = None) -> bool:
+def has_prerequisite(llm: dspy.LM, concept_pair: Tuple[str, str], few_shot_egs: str = None):
     '''
-    Returns whether the head concept is a prerequisite of the tail concept.
-    
+    Returns whether concept_a is a prerequisite of concept_b using three LLM calls:
+      1. Forward analysis  (A→B)
+      2. Backward analysis (B→A)
+      3. Judge: reconciles both analyses into a final verdict
+
     Args:
         concept_pair: (concept_a, concept_b)
-        context: context mentioning concept_a and concept_b to aid in deciding
+        few_shot_egs: optional few-shot examples string
 
     Returns:
-        boolean on whether concept_a is a prerequisite of concept_b.
+        Judge result object with .is_prereq and .explanation
     '''
+    a, b = concept_pair
+    examples = str(few_shot_egs)
+
     with dspy.settings.context(lm=llm):
         predictor = dspy.Predict(PrerequisiteExtraction)
-        result = predictor(concept_a=concept_pair[0], concept_b=concept_pair[1], examples=str(few_shot_egs))
+        judge = dspy.Predict(PrerequisiteJudge)
+
+        forward = predictor(concept_a=a, concept_b=b, examples=examples)
+        backward = predictor(concept_a=b, concept_b=a, examples=examples)
+
+        result = judge(
+            concept_a=a,
+            concept_b=b,
+            forward_is_prereq=forward.is_prereq,
+            forward_explanation=forward.explanation,
+            backward_is_prereq=backward.is_prereq,
+            backward_explanation=backward.explanation,
+        )
+
     return result
 

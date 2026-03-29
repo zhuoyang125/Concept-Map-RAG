@@ -1,4 +1,5 @@
 import numpy as np
+import os
 import dspy
 from typing import List, Dict
 from huggingface_hub import login
@@ -11,7 +12,7 @@ from src import get_entities, filter_entities, refine_entities, extract_concepts
 from dotenv import load_dotenv
 
 load_dotenv()
-gemini_api_key = os.getenv("GEMINI_API_KEY")
+anthropic_api_key = os.getenv("ANTHROPIC_API_KEY")
 huggingface_api_key = os.getenv("HUGGING_FACE_API_KEY")
 
 class TestDataLoader:
@@ -163,7 +164,7 @@ if __name__ == '__main__':
     dataloader = TestDataLoader('inspec')
 
     login(token=huggingface_api_key)
-    llm = dspy.LM('gemini/gemini-2.5-flash-lite', api_key=gemini_api_key)
+    llm = dspy.LM('anthropic/claude-haiku-4-5-20251001', api_key=anthropic_api_key)
     dspy.configure(lm=llm)
     ratios = []
 
@@ -182,8 +183,8 @@ if __name__ == '__main__':
         elif method == Method.TWO_PASS:
             llm_entities = get_entities(dataloader.captions[test_id])
 
-            filtered_entities = filter_entities(dataloader.captions[test_id], list(llm_entities))
-            predicted_concepts[test_id] = filtered_entities
+            # filtered_entities = filter_entities(dataloader.captions[test_id], list(llm_entities))
+            predicted_concepts[test_id] = llm_entities
 
     overall_results = dataloader.evaluate_concepts(dataloader.ids, predicted_concepts, use_fuzzy=True)
     print(overall_results)

@@ -5,20 +5,18 @@ from langchain_neo4j import Neo4jGraph
 from langchain_core.documents import Document
 from langchain_community.graphs.graph_document import GraphDocument, Node, Relationship
 from typing import Set, Tuple
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pypdf import PdfReader
 from skimage.filters import threshold_otsu
 from dotenv import load_dotenv
 
-from .get_entities_llm import get_entities, filter_entities, refine_entities
+from .get_entities import get_entities, refine_entities
 from .get_prerequisites import get_prerequisite_candidates, has_prerequisite
-from .feature_prereq_scoring import scoring
 from .utils import get_similarity, UnionFind
 from .document_store import DocumentStore
 
 load_dotenv()
-anthropic_api_key = os.getenv("ANTHROPIC_API_KEY")
-
-WEIGHTS = {'sim': 0.25, 'contc': 0.35, 'ppr': 0.25, 'indeg': 0.15}
+anthropic_api_key = os.getenv("DEEPSEEK_API_KEY")
 
 def create_knowledge_graph(
     filepath: str,
@@ -27,7 +25,6 @@ def create_knowledge_graph(
     graph: Neo4jGraph,
     entity_llm: dspy.LM,
     prereq_llm: dspy.LM,
-    prereq_method: str = 'llm',
     document_store: DocumentStore = None,
 ):
     """
@@ -74,10 +71,10 @@ def create_knowledge_graph(
             entities = get_entities(doc.page_content)
             entities = [e.strip().lower() for e in entities]
             print(entities)
-            filtered_entities = filter_entities(doc.page_content, entities)
-            print(filtered_entities)
-            all_entities.update(filtered_entities)
-            for entity in filtered_entities:
+            refined_entities = refine_entities(doc.page_content, entities)
+            print(refined_entities)
+            all_entities.update(refined_entities)
+            for entity in refined_entities:
                 if entity not in entity_appearance:
                     entity_appearance[entity] = i + 1
     all_entities = list(all_entities)
@@ -96,20 +93,18 @@ def create_knowledge_graph(
     deduplicated_entities = [min(group, key=len) for group in similar_terms.values()]
 
     # 3. Prerequisite Extraction
-    print(f"Extracting prerequisites using the '{prereq_method}' method...")
     all_relations = set()
     candidate_concept_pairs = get_prerequisite_candidates(deduplicated_entities, entity_appearance)
 
-    if prereq_method == 'llm':
-        for i, concept_pair in enumerate(candidate_concept_pairs):
-            print(f"  Processing candidate {i+1} / {len(candidate_concept_pairs)}")
-            if has_prerequisite(prereq_llm, concept_pair).is_prereq:
-                all_relations.add(concept_pair)
-    elif prereq_method == 'feature':
-        S = scoring(candidate_concept_pairs, WEIGHTS)
-        thresh = threshold_otsu(S)
-        for concept_pair, score in zip(candidate_concept_pairs, S):
-            if score >= thresh:
+    def check_pair(i, concept_pair):
+        print(f"  Processing candidate {i+1} / {len(candidate_concept_pairs)}")
+        return concept_pair, has_prerequisite(prereq_llm, concept_pair).is_prereq
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = {executor.submit(check_pair, i, pair): pair for i, pair in enumerate(candidate_concept_pairs)}
+        for future in as_completed(futures):
+            concept_pair, is_prereq = future.result()
+            if is_prereq:
                 all_relations.add(concept_pair)
     
     # 4. Construct and Save Graph

@@ -1,13 +1,10 @@
 import os
-from typing import Dict, List, Tuple, Optional
+from typing import Dict, List, Optional
 from langchain_neo4j import Neo4jGraph
 import dspy
 from dspy import Signature, InputField, OutputField
-from dotenv import load_dotenv
 from .document_store import DocumentStore
-
-load_dotenv()
-anthropic_api_key = os.getenv("ANTHROPIC_API_KEY")
+from .utils import get_similarity
 
 
 class StandardRAG:
@@ -16,22 +13,19 @@ class StandardRAG:
     def __init__(self, llm: dspy.LM, collection_name: str = 'algorithm'):
         dspy.settings.configure(lm=llm)
 
-        # Initialize document store for semantic search
         self.document_store = DocumentStore(
             persist_directory="./chroma_db",
             collection_name=collection_name
         )
 
-        self._setup_response_generator()
-
-    def _setup_response_generator(self):
-        """Setup the response generation signature"""
-
         class RAGResponseSignature(Signature):
             """Generate a response based on retrieved context"""
             question = InputField(desc="The user's question")
             context = InputField(desc="Retrieved relevant documents/chunks")
-            response = OutputField(desc="A helpful answer based on the context. If the context doesn't contain relevant information, say so.")
+            response = OutputField(
+                desc="A helpful answer based on the context. "
+                     "If the context doesn't contain relevant information, say so."
+            )
 
         self.response_generator = dspy.Predict(RAGResponseSignature)
 
@@ -47,16 +41,11 @@ class StandardRAG:
     def generate(self, question: str, context: List[Dict]) -> str:
         """Generate response from question and retrieved context"""
         try:
-            # Format context as string
             context_str = "\n\n".join([
                 f"[Source: {chunk.get('metadata', {})}]\n{chunk['content']}"
                 for chunk in context
             ])
-
-            result = self.response_generator(
-                question=question,
-                context=context_str
-            )
+            result = self.response_generator(question=question, context=context_str)
             return result.response.strip()
         except Exception as e:
             print(f"Generation failed: {e}")
@@ -64,12 +53,8 @@ class StandardRAG:
 
     def query(self, question: str, k: int = 5) -> Dict:
         """Main RAG pipeline: retrieve then generate"""
-        # 1. Retrieve relevant chunks
         retrieved_docs = self.retrieve(question, k=k)
-
-        # 2. Generate response
         response = self.generate(question, retrieved_docs)
-
         return {
             'question': question,
             'retrieved_docs': retrieved_docs,
@@ -77,291 +62,203 @@ class StandardRAG:
         }
 
 
-class QueryClassifier(dspy.Module):
-    """DSPy module for classifying learning path queries"""
-    
-    def __init__(self):
-        super().__init__()
-        self.classifier = dspy.ChainOfThought("question -> category")
-    
-    def forward(self, question: str) -> str:
-        """Classify the query type"""
-        return self.classifier(question=question).category
-
-class ConceptExtractor(dspy.Module):
-    """DSPy module for extracting the main concept from the query"""
-    
-    def __init__(self):
-        super().__init__()
-        self.extractor = dspy.ChainOfThought("question, category -> concept")
-    
-    def forward(self, question: str, category: str) -> str:
-        """Extract the main concept from the question"""
-        return self.extractor(question=question, category=category).concept
-
-class ResponseGenerator(dspy.Module):
-    """DSPy module for generating natural language responses"""
-    
-    def __init__(self):
-        super().__init__()
-
-        system_prompt = """
-        You are a helpful and concise teaching assistant. Your role is to synthesize information and provide a clear, natural language answer to a user's question.
-        Do not mention the internal data source names. Respond in well-formatted markdown.
-        **Note: for 'category' of learning path, 'results' provides a list of prerequisite nodes each of which has a 'depth_from_target' attribute. 
-        'depth_from_target' here refers to the number of hops from the 'concept', where the more hops means that concept is more fundamental.
-        ---
-
-        Follow these steps to generate the response:
-        1. Review the user's original 'question' and 'concept'.
-        2. Analyze the 'results' which contain the data retrieved from a knowledge base. 'results' may contain irrelevant information, use your
-           judgement to ignore 'results' that are clearly not relevant to the 'question', 'category' or 'concept'.
-        3. Synthesize this information to formulate a comprehensive 'response'.
-
-        question: The user's original question.
-        concept: The core concept or entity the user is asking about.
-        results: A list of data records retrieved from the knowledge base.
-        response: A clear, well-written, and helpful answer in markdown format.
-        """
-
-        self.generator = dspy.ChainOfThought(system_prompt)
-    
-    def forward(self, question: str, category: str, concept: str, results: List[Dict]) -> str:
-        """Generate a natural language response"""
-        return self.generator(
-            question=question,
-            category=category, 
-            concept=concept,
-            results=str(results)
-        ).response
-
 class LearningPathRAG:
-    def __init__(self, llm: dspy.LM, collection_name: str = 'algorithm'):
-        # Environment setup
-        os.environ["NEO4J_URI"] = "bolt://localhost:7689"
-        os.environ["NEO4J_USERNAME"] = "neo4j"
-        os.environ["NEO4J_PASSWORD"] = "password"
+    """Concept map-driven RAG that always retrieves the prerequisite subgraph
+    for the target concept, combined with semantic vector search."""
 
-        # Setup DSPy
+    PREREQUISITE_QUERY = """
+    MATCH path = (prereq:Entity)-[:PREREQUISITE_OF*..3]->(target:Entity {id: $concept})
+    WITH prereq, max(length(path)) AS depth_from_target
+    RETURN prereq.id AS concept, depth_from_target
+    ORDER BY depth_from_target DESC, concept ASC
+    """
+
+    def __init__(self, llm: dspy.LM, collection_name: str = 'algorithm',
+                 neo4j_uri: str = None, neo4j_user: str = None, neo4j_password: str = None):
         dspy.settings.configure(lm=llm)
+
+        # Use provided credentials or fall back to environment / defaults
+        os.environ.setdefault("NEO4J_URI", neo4j_uri or "bolt://localhost:7689")
+        os.environ.setdefault("NEO4J_USERNAME", neo4j_user or "neo4j")
+        os.environ.setdefault("NEO4J_PASSWORD", neo4j_password or "password")
 
         self.graph = Neo4jGraph(refresh_schema=True, database=collection_name)
 
-        # Initialize document store for semantic search
         self.document_store = DocumentStore(
             persist_directory="./chroma_db",
             collection_name=collection_name
         )
 
-        self.setup_query_templates()
-        self.setup_dspy_modules()
-    
-    def setup_query_templates(self):
-        """Setup predefined, tested Cypher query templates"""
-        self.query_templates = {
-            'prerequisites': {
-                'query': """
-                MATCH path = (prereq:Entity)-[:PREREQUISITE_OF]->(target:Entity {id: $concept})
-                WITH prereq, length(path) as depth
-                RETURN DISTINCT prereq.id as concept
-                """
-            },
-            'applications': {
-                'query': """
-                MATCH (source:Entity {id: $concept})-[:PREREQUISITE_OF*]->(application:Entity)
-                RETURN DISTINCT application.id as concept
-                """
-            },
-            'learning_path': {
-                'query': """
-                MATCH path = (prereq:Entity)-[:PREREQUISITE_OF*]->(target:Entity {id: $concept})
-                WITH prereq, max(length(path)) AS depth_from_target
-                RETURN prereq.id AS concept, depth_from_target
-                ORDER BY depth_from_target DESC, concept ASC
-                """
-            },
-            'related_concepts': {
-                'query': """
-                MATCH (concept:Entity {id: $concept})-[:PREREQUISITE_OF]-(related:Entity)
-                RETURN DISTINCT related.id as concept
-                """
-            },
-            'concept_info': {
-                'query': """
-                MATCH (concept:Entity {id: $concept})
-                RETURN concept.id as concept_id
-                """
-            }
-        }
-    
-    def setup_dspy_modules(self):
-        """Setup DSPy modules with proper signatures"""
-        
-        # Define signatures for better prompting
-        class QueryClassificationSignature(Signature):
-            """Signature for query classification"""
-            question = InputField(desc="The user's learning path question")
-            category = OutputField(desc="One of: prerequisites, applications, learning_path, related_concepts, concept_info")
-        
+        self._setup_dspy_modules()
+
+    def _setup_dspy_modules(self):
+        """Setup DSPy modules for concept extraction and response generation"""
+
         class ConceptExtractionSignature(Signature):
-            """Extract core educational topic/concept from a learning question"""
+            """Extract the core educational topic from a learning question"""
             question = InputField(desc="The user's question")
-            category = InputField(desc="The classified query category")
-            concept = OutputField(desc="The specific subject, algorithm, method, or topic the user wants to learn about. Keep the phrase as it is from the query and don't paraphrase.")
-        
+            concept = OutputField(
+                desc="The specific subject, algorithm, method, or topic the user "
+                     "wants to learn about. Keep the phrase as-is from the query; "
+                     "don't paraphrase."
+            )
+
         class ResponseGenerationSignature(Signature):
-            """Signature for response generation with dual retrieval"""
+            """Generate an educational response using prerequisite structure and lecture content"""
             question = InputField(desc="The original user question")
-            concept = InputField(desc="The extracted concept")
-            graph_results = InputField(desc="Knowledge graph query results showing concept relationships")
+            concept = InputField(desc="The extracted target concept")
+            prerequisite_chain = InputField(
+                desc="Prerequisite concepts ordered from most foundational to the target. "
+                     "Each entry includes a foundation level (higher = more foundational). "
+                     "If empty, the concept is itself foundational — explain it directly."
+            )
             content_chunks = InputField(desc="Relevant lecture content chunks from semantic search")
-            response = OutputField(desc="A clear educational response combining graph relationships and lecture content. Cite specific details from the content chunks when relevant.")
-        
-        # Setup modules with signatures
-        self.query_classifier = dspy.Predict(QueryClassificationSignature)
+            response = OutputField(
+                desc="A clear educational response that introduces prerequisites before "
+                     "the target concept, using the prerequisite chain for structure and "
+                     "the content chunks for specific details. If no prerequisite chain "
+                     "is provided, answer using the content chunks only."
+            )
+
         self.concept_extractor = dspy.Predict(ConceptExtractionSignature)
         self.response_generator = dspy.Predict(ResponseGenerationSignature)
-    
-    def classify_query(self, question: str) -> str:
-        """Classify the query type using pattern matching and DSPy fallback"""
-        try:
-            # result = self.query_classifier(question=question)
-            # return result.category.lower()
-            return 'learning_path'
-        except Exception as e:
-            print(f"DSPy classification failed: {e}")
-            return 'concept_info'  # Default fallback
-    
-    def extract_concept(self, question: str, category: str) -> Optional[str]:
+
+    # ── Concept extraction & resolution ──────────────────────────────────
+
+    def extract_concept(self, question: str) -> Optional[str]:
         """Extract the main concept from the question using DSPy"""
         try:
-            result = self.concept_extractor(question=question, category=category)
+            result = self.concept_extractor(question=question)
             return result.concept.strip()
         except Exception as e:
             print(f"Concept extraction failed: {e}")
             return None
-    
-    def execute_cypher_query(self, query: str, params: Dict = None) -> List[Dict]:
+
+    def resolve_concept(self, concept: str) -> str:
+        """Map an extracted concept to the closest node ID in the graph."""
+        try:
+            result = self._execute_cypher("MATCH (n:Entity) RETURN n.id AS id")
+            node_ids = [r['id'] for r in result if r.get('id')]
+            if not node_ids:
+                return concept
+
+            best_id, best_score = max(
+                ((nid, get_similarity(concept.lower(), nid.lower())) for nid in node_ids),
+                key=lambda x: x[1]
+            )
+            if best_score >= 0.4:
+                print(f"  Resolved '{concept}' -> '{best_id}' (similarity: {best_score:.2f})")
+                return best_id
+            return concept
+        except Exception as e:
+            print(f"Concept resolution failed: {e}")
+            return concept
+
+    # ── Retrieval ────────────────────────────────────────────────────────
+
+    def _execute_cypher(self, query: str, params: Dict = None) -> List[Dict]:
         """Execute a Cypher query with error handling"""
         try:
-            if params is None:
-                params = {}
-            result = self.graph.query(query, params)
-            return result
+            return self.graph.query(query, params or {})
         except Exception as e:
             print(f"Cypher query execution failed: {e}")
             return []
 
-    def retrieve_from_vector_store(self, question: str, k: int = 5) -> List[Dict]:
-        """Retrieve relevant document chunks using semantic similarity
+    def retrieve_prerequisites(self, concept: str) -> List[Dict]:
+        """Retrieve the prerequisite subgraph for a concept (depth-limited to 3 hops)"""
+        return self._execute_cypher(self.PREREQUISITE_QUERY, {'concept': concept})
 
-        Args:
-            question: The user's question
-            k: Number of chunks to retrieve
-
-        Returns:
-            List of dictionaries with 'content' and 'metadata' keys
-        """
+    def retrieve_chunks(self, question: str, k: int = 5) -> List[Dict]:
+        """Retrieve relevant document chunks via semantic similarity"""
         try:
             docs = self.document_store.search(question, k=k)
             return [{'content': doc.page_content, 'metadata': doc.metadata} for doc in docs]
         except Exception as e:
             print(f"Vector store retrieval failed: {e}")
             return []
-    
+
+    # ── Context formatting ───────────────────────────────────────────────
+
+    @staticmethod
+    def format_prerequisite_chain(graph_results: List[Dict]) -> str:
+        """Format graph results into a readable prerequisite chain for the LLM"""
+        if not graph_results:
+            return "No prerequisite structure found — this concept is foundational."
+
+        sorted_results = sorted(graph_results, key=lambda x: -x['depth_from_target'])
+        lines = [
+            f"- {r['concept']} (foundation level: {r['depth_from_target']})"
+            for r in sorted_results
+        ]
+        return "Prerequisite chain (most foundational first):\n" + "\n".join(lines)
+
+    @staticmethod
+    def format_content_chunks(vector_results: List[Dict]) -> str:
+        """Format vector search results into a readable string for the LLM"""
+        if not vector_results:
+            return "No relevant lecture content found."
+
+        sections = []
+        for i, chunk in enumerate(vector_results, 1):
+            source = chunk.get('metadata', {})
+            sections.append(f"[Chunk {i} | Source: {source}]\n{chunk['content']}")
+        return "\n\n".join(sections)
+
+    # ── Response generation ──────────────────────────────────────────────
+
     def generate_response(self, question: str, concept: str,
-                         graph_results: List[Dict], vector_results: List[Dict]) -> str:
-        """Generate a natural language response using DSPy with dual retrieval"""
+                          graph_results: List[Dict], vector_results: List[Dict]) -> str:
+        """Generate a natural language response using prerequisite structure + lecture content"""
         try:
             result = self.response_generator(
                 question=question,
                 concept=concept,
-                graph_results=str(graph_results),
-                content_chunks=str(vector_results)
+                prerequisite_chain=self.format_prerequisite_chain(graph_results),
+                content_chunks=self.format_content_chunks(vector_results)
             )
             return result.response.strip()
         except Exception as e:
             print(f"Response generation failed: {e}")
-            return self._generate_fallback_response(concept, graph_results, vector_results)
-    
-    def _generate_fallback_response(self, concept: str,
-                                    graph_results: List[Dict],
-                                    vector_results: List[Dict]) -> str:
+            return self._fallback_response(concept, graph_results, vector_results)
+
+    @staticmethod
+    def _fallback_response(concept: str, graph_results: List[Dict],
+                           vector_results: List[Dict]) -> str:
         """Generate a fallback response when DSPy fails"""
         if not graph_results and not vector_results:
-            return f"I couldn't find any information about '{concept}' in the knowledge graph or lecture content."
+            return f"I couldn't find any information about '{concept}'."
 
-        response_parts = []
+        parts = []
         if graph_results:
-            response_parts.append(f"Found {len(graph_results)} related concepts in the knowledge graph.")
+            parts.append(f"Found {len(graph_results)} prerequisite concepts.")
         if vector_results:
-            response_parts.append(f"Found {len(vector_results)} relevant sections in the lecture content.")
+            parts.append(f"Found {len(vector_results)} relevant lecture sections.")
+        return " ".join(parts)
 
-        return " ".join(response_parts)
-    
-    def query(self, question: str, use_vector_search: bool = True, k: int = 5) -> Dict:
-        """Main query interface with dual retrieval (graph + vector search)
+    # ── Main entry point ─────────────────────────────────────────────────
 
-        Args:
-            question: The user's question
-            use_vector_search: Whether to also retrieve from vector store
-            k: Number of document chunks to retrieve from vector store
-        """
-        # Classify the query type
-        category = self.classify_query(question)
+    def query(self, question: str, k: int = 5) -> Dict:
+        """Main query interface: extract concept → retrieve prerequisites + chunks → generate"""
 
-        # Extract the main concept if needed
-        concept = None
-        if category in ['prerequisites', 'applications', 'related_concepts', 'learning_path', 'concept_info']:
-            concept = self.extract_concept(question, category)
+        # 1. Extract and resolve the target concept
+        concept = self.extract_concept(question)
+        if concept:
+            concept = self.resolve_concept(concept)
 
-        # Get the appropriate query template
-        if category not in self.query_templates:
-            category = 'concept_info'  # Default fallback
+        # 2. Retrieve prerequisite subgraph
+        graph_results = []
+        if concept:
+            graph_results = self.retrieve_prerequisites(concept)
 
-        template = self.query_templates[category]['query']
+        # 3. Retrieve semantic chunks
+        vector_results = self.retrieve_chunks(question, k=k)
 
-        # Execute graph query
-        params = {'concept': concept} if concept else {}
-        graph_results = self.execute_cypher_query(template, params)
+        # 4. Generate response
+        response = self.generate_response(question, concept, graph_results, vector_results)
 
-        # Execute vector search
-        vector_results = []
-        if use_vector_search:
-            vector_results = self.retrieve_from_vector_store(question, k=k)
-
-        # Generate natural language response using both sources
-        natural_response = self.generate_response(
-            question, concept, graph_results, vector_results
-        )
-
-        # Format the response
-        response = {
-            'category': category,
+        return {
             'concept': concept,
             'graph_results': graph_results,
             'vector_results': vector_results,
-            'query_template': template,
-            'natural_response': natural_response
+            'response': response
         }
-
-        return response
-
-if __name__ == "__main__":
-    haiku_llm = dspy.LM('anthropic/claude-haiku-4-5-20251001', api_key=anthropic_api_key)
-    rag = LearningPathRAG(llm=haiku_llm)
-    
-    # Test different query types
-    queries = [
-       'What is a good learning path for learning complex numbers.'
-    ]
-    
-    for query in queries:
-        print(f"\nQuery: {query}")
-        response = rag.query(query)
-        print(f"Category: {response['category']}")
-        print(f"Concept: {response['concept']}")
-        print(f"Graph Results: {response['graph_results']}")
-        print(f"Vector Results: {len(response['vector_results'])} chunks")
-        print(f"Response: {response['natural_response']}")
-        print("-" * 50)

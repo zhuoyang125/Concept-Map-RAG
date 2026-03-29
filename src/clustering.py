@@ -2,7 +2,6 @@ import dspy
 from pydantic import BaseModel
 from typing import List, Set, Optional, Dict
 from langchain_community.graphs.graph_document import GraphDocument, Node, Relationship
-from .llm import DspyLM
 
 class Cluster(BaseModel):
     representative: str

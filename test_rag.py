@@ -6,8 +6,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # --- 1. Setup Your Environment ---
-haiku_llm = dspy.LM('anthropic/claude-haiku-4-5-20251001', api_key=os.getenv("ANTHROPIC_API_KEY"))
-rag = LearningPathRAG(llm=haiku_llm, collection_name='princeton')
+deepseek_llm = dspy.LM('openai/deepseek-chat', api_key=os.getenv("DEEPSEEK_API_KEY"), api_base='https://api.deepseek.com/v1')
+rag = LearningPathRAG(llm=deepseek_llm, collection_name='princeton')
 
 # --- 2. Query the RAG system ---
 queries = [
@@ -17,10 +17,9 @@ queries = [
 for query in queries:
     print(f"\nQuery: {query}")
     print("-" * 60)
-    response = rag.query(query, use_vector_search=True, k=5)
-    print(f"Category: {response['category']}")
+    response = rag.query(query, k=5)
     print(f"Concept: {response['concept']}")
     print(f"Graph Results: {response['graph_results']}")
     print(f"Vector Results: {len(response['vector_results'])} chunks")
-    print(f"Response: {response['natural_response']}")
+    print(f"Response: {response['response']}")
     print("-" * 60)

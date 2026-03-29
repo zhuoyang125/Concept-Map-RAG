@@ -45,7 +45,6 @@ def refine_entities(input_data: str, candidate_entities: List[str]) -> List[str]
     result = entity_refiner(text=input_data, candidate_entities=candidate_entities)
     return result.refined_entiites
 
-
 def get_entities(input_data: str) -> List[str]:
     entity_extractor = dspy.Predict(EntityExtraction)
     result = entity_extractor(text=input_data)

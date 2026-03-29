@@ -11,8 +11,8 @@ os.environ["NEO4J_URI"] = "bolt://localhost:7689"
 os.environ["NEO4J_USERNAME"] = "neo4j"
 os.environ["NEO4J_PASSWORD"] = "password"
 
-graph_db = Neo4jGraph(refresh_schema=False)
-haiku_llm = dspy.LM('anthropic/claude-haiku-4-5-20251001', api_key=os.getenv("ANTHROPIC_API_KEY"))
+graph_db = Neo4jGraph(refresh_schema=False, database='princeton')
+deepseek_llm = dspy.LM('openai/deepseek-chat', api_key=os.getenv("DEEPSEEK_API_KEY"), api_base='https://api.deepseek.com/v1')
 doc_store = DocumentStore(collection_name='princeton')
 
 # --- 2. Call the Function ---
@@ -23,7 +23,6 @@ create_knowledge_graph(
     end_page=3,
     document_store=doc_store,
     graph=graph_db,
-    entity_llm=haiku_llm,
-    prereq_llm=haiku_llm,
-    prereq_method='llm'
+    entity_llm=deepseek_llm,
+    prereq_llm=deepseek_llm,
 )
