@@ -6,39 +6,48 @@ from transformers import AutoTokenizer, AutoModel
 
 class EntityExtraction(dspy.Signature):
     """
-    Extract all possible concepts, technical terms, and entities that are explicitly 
-    mentioned in the following text. 
-    Be comprehensive—even include terms that might be generic or repeated in different forms.
+    Extract all educational concepts and topics from the following text.
+ 
+    A concept is a distinct, teachable knowledge unit that a student would study —
+    something that could reasonably appear as a section heading in a textbook or
+    as a learning objective in a course syllabus.
+ 
+    Extract concepts at the level of granularity where a student could be tested on them.
+    Do not extract sub-components, properties, or vocabulary that only make sense
+    within the context of a broader concept.
+    Do not extract people's names, generic academic terms, or variable names.
+ 
+    Be comprehensive — include all genuine concepts mentioned in the text.
     """
     text: str = dspy.InputField(desc='input text to extract entities from')
     entities: List[str] = dspy.OutputField(desc='thorough list of concepts')
 
-class EntityFiltering(dspy.Signature):
-    '''
-    From the candidate concept phrases, select only those that are clearly present, relevant and specific to the document.
-    Exclude any that are not explicitly mentioned, are too generic, or do not fit the context. Return the filtered list.
-    If there are several concepts with similar semantic meaning, pick the most representative one.
-    '''
-    text: str = dspy.InputField(desc='input text where candidate entities were extracted from')
-    candidate_entities: List[str] = dspy.InputField(desc='list of candidate entities')
-    filtered_entiites: List[str] = dspy.OutputField(desc='filtered list of relevant entities')
-
 class EntityRefinement(dspy.Signature):
     '''
-    Your task is to refine the list of candidate concepts extracted from a given text.
-    From the candidate concept phrases, select only those that are clearly present, relevant and specific to the document.
-    If there are several concepts with similar semantic meaning, pick the most representative one.
-    If there are any key concepts from the text that are missing from the candidate concepts, include them in.
-    Return a list of concepts after refinement.
+    Refine the list of candidate concepts extracted from educational material.
+ 
+    Keep only concepts that represent distinct, teachable knowledge units — topics
+    that a student would study, that could appear as a section heading or learning
+    objective in a course syllabus.
+ 
+    Remove any candidate that is:
+      - A person's name (authors, researchers, historical figures)
+      - A sub-component or property of a broader concept, rather than a concept itself
+      - A generic academic term (e.g., "introduction", "overview", "method", "example")
+      - A variable name, label, or notation rather than a concept
+ 
+    The test: could a student be meaningfully tested on this as a standalone topic?
+    If it only makes sense as vocabulary within another concept, remove it.
+ 
+    Merge candidates that refer to the same concept under a single canonical name.
+    Add any important concepts from the text that are missing from the candidate list.
+ 
+    Return the refined list.
     '''
     text: str = dspy.InputField(desc='input text where candidate entities were extracted from')
     candidate_entities: List[str] = dspy.InputField(desc='list of candidate entities')
     refined_entiites: List[str] = dspy.OutputField(desc='refined list of relevant entities')
 
-def filter_entities(input_data: str, candidate_entities: List[str]) -> List[str]:
-    entity_filter = dspy.Predict(EntityFiltering)
-    result = entity_filter(text=input_data, candidate_entities=candidate_entities)
-    return result.filtered_entiites
 
 def refine_entities(input_data: str, candidate_entities: List[str]) -> List[str]:
     entity_refiner = dspy.Predict(EntityRefinement)

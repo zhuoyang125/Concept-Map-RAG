@@ -1,8 +1,5 @@
 import dspy
-import torch
 from typing import List, Tuple, Dict
-from pydantic import BaseModel, Field
-from transformers import AutoTokenizer, AutoModel
 from .utils import get_similarity
 
 class PrerequisiteExtraction(dspy.Signature):
@@ -42,7 +39,7 @@ class PrerequisiteJudge(dspy.Signature):
     explanation: str = dspy.OutputField(desc='explanation for the final verdict')
 
 
-def get_prerequisite_candidates(concept_list: List[str], entity_appearance: Dict[str, int]) -> List[Tuple[str, str]]:
+def get_prerequisite_candidates(concept_list: List[str]) -> List[Tuple[str, str]]:
     '''
     preprocessing steps to obtain candidate prerequisite pairs, before feeding into LLM.
     '''

@@ -18,9 +18,9 @@ doc_store = DocumentStore(collection_name='princeton')
 # --- 2. Call the Function ---
 print("--- Running KG creation for a new document ---")
 create_knowledge_graph(
-    filepath='/Users/zhuoy1/Downloads/algorithms_princeton/32BinarySearchTrees.pdf',
+    filepath='../DRL.pdf',
     start_page=1,
-    end_page=3,
+    end_page=7,
     document_store=doc_store,
     graph=graph_db,
     entity_llm=deepseek_llm,
